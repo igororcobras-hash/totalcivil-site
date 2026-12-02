@@ -21,7 +21,7 @@ const PROGRAMAS = [
   {prog: 'orcamento2',   campo: 'orcamentoAtivo',    pedido: 'orcamentoSolicitado',    nome: 'Orçamento de Obras V2'},
   {prog: 'intertravado', campo: 'intertravadoAtivo', pedido: 'intertravadoSolicitado', nome: 'Pavimento Intertravado'},
   {prog: 'drenagem',     campo: 'drenagemAtivo',     pedido: 'drenagemSolicitado',     nome: 'Drenagem Pluvial'},
-  {prog: 'drenagem2',    campo: 'drenagem2Ativo',    pedido: 'drenagem2Solicitado',    nome: 'Drenagem Pluvial 2'},
+  {prog: 'drenagem2',    campo: 'drenagem2Ativo',    pedido: 'drenagem2Solicitado',    nome: 'Drenagem Pluvial V2'},
   {prog: 'esgoto',       campo: 'esgotoAtivo',       pedido: 'esgotoSolicitado',       nome: 'Esgoto Sanitário'},
   {prog: 'concreto',     campo: 'estruturaAtivo',    pedido: '',                       nome: 'Estrutura em Concreto Armado'},
   {prog: 'visitas',      campo: 'visitasAtivo',      pedido: 'visitasSolicitado',      nome: 'Visitas Técnicas'},
