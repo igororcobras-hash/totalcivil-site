@@ -4860,7 +4860,7 @@ async function carregarPerfil(u){
     });
     Nuvem._pendente = null;
     snap = await fs.getDoc(ref);
-  } else if(!ehAdmin0){
+  } else if(!ehAdmin0 && !window.TC_VER_COMO_USUARIO){
     /* Conta que já existia (ex.: do Pavimento Flexível): pede acesso ao Intertravado */
     const v = snap.data() || {};
     if(!v.intertravadoSolicitado && !v.intertravadoAtivo){
@@ -4871,14 +4871,14 @@ async function carregarPerfil(u){
   const p = snap.data() || {};
   /* Acesso ao Intertravado é independente do Pavimento Flexível e do Orçamento */
   const venc = paraData(p.validade);
-  const ehAdmin = ehAdmin0 || !!p.admin;
+  const ehAdmin = !window.TC_VER_COMO_USUARIO && (ehAdmin0 || !!p.admin); // VER-COMO-USUARIO
   return {
     uid: u.uid, email: u.email || '',
     usuario: p.usuario || nomeDeEmail(u.email),
     nome: p.nome || '', empresa: p.empresa || '',
     admin: ehAdmin, ativo: !!p.intertravadoAtivo, recusado: !!p.recusado, validade: venc,
     vencida: !!(venc && venc.getTime() < Date.now()),
-    get liberado(){ return this.admin || (this.ativo && !this.vencida); }
+    get liberado(){ return this.admin || !!window.TC_VER_COMO_USUARIO || (this.ativo && !this.vencida); } // VER-COMO-USUARIO
   };
 }
 

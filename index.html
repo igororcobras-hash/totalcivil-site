@@ -71,6 +71,9 @@ header{padding-block:22px 8px; position:relative; z-index:5}
 .bt.pri:hover{filter:brightness(1.06)}
 .bt.peq{padding:5px 11px; font-size:.82rem; border-radius:7px}
 .bt:disabled{opacity:.55; cursor:not-allowed}
+#vcu-faixa{position:fixed; top:6px; left:50%; transform:translateX(-50%); z-index:60; background:#1a2130; color:#fff; border-radius:20px; padding:5px 6px 5px 14px; display:flex; gap:10px; align-items:center; font-size:.82rem; font-weight:600; box-shadow:0 2px 12px rgba(0,0,0,.25); max-width:calc(100vw - 16px)}
+@media (max-width:600px){ #vcu-faixa{left:8px; right:8px; transform:none; justify-content:space-between; font-size:.78rem} #vcu-faixa .vcu-ext{display:none} }
+#vcu-faixa button{font:inherit; border:0; border-radius:14px; padding:5px 11px; background:var(--accent); color:#fff; cursor:pointer; white-space:nowrap}
 .bt .badge-n{background:var(--accent); color:var(--accent-ink); border-radius:999px; padding:0 7px; font-size:.75rem}
 
 main{flex:1; padding-block:34px 40px}
@@ -277,6 +280,7 @@ footer .wrap{display:flex; justify-content:space-between; gap:12px; flex-wrap:wr
     <div class="acesso" id="acesso-dentro" hidden>
       <span class="quem">Olá, <b id="quem-nome"></b></span>
       <button class="bt" type="button" id="bt-conta">Minha conta</button>
+      <button class="bt" type="button" id="bt-vercomo" hidden title="Mostra o site e os programas como um usuário novo os vê, sem criar conta de teste">👁 Ver como usuário</button>
       <button class="bt" type="button" id="bt-usuarios" hidden>Usuários <span class="badge-n" id="n-pend" hidden></span></button>
       <button class="bt" type="button" id="bt-sair">Sair</button>
     </div>
@@ -1093,6 +1097,7 @@ $('bt-esqueci').onclick = async () => {
   try{ await fb.auth.sendPasswordResetEmail(fb.a, email); msg('en-msg', 'Se o e-mail estiver cadastrado, você receberá um link para criar nova senha.', 'ok'); }
   catch(e){ if(/user-not-found/.test(e && e.code || '')) msg('en-msg', 'Se o e-mail estiver cadastrado, você receberá um link para criar nova senha.', 'ok'); else msg('en-msg', traduzir(e, 'Não foi possível enviar'), 'erro'); }
 };
+$('bt-vercomo').onclick = () => trocarVcu(true);
 $('bt-sair').onclick = async () => { try{ await fb.auth.signOut(fb.a); }catch(e){} toast('Você saiu da conta.'); };
 
 /* ---------- sessão ---------- */
@@ -1107,7 +1112,32 @@ async function carregarPerfil(u){
     admin: listaAdmins().includes(String(u.email || '').toLowerCase()) || p.admin === true,
     validade: venc, vencida: !!(venc && venc.getTime() < Date.now()), semPerfil: !snap.exists()
   });
+  /* VER-COMO-USUARIO (02/12/2026): o administrador vê o site como um usuário novo (2 meses grátis em todos os programas). */
+  eu.admReal = eu.admin;
+  if(eu.admReal && verComoUsuario()){
+    const v = promoValidade();
+    eu.admin = false; eu.promo1ano = true; eu.validade = v; eu.vencida = false; eu.recusado = false; eu.programasPedidos = [];
+    PROGRAMAS.forEach(p => { eu[p.campo] = !!p.disp; if(p.solic) eu[p.solic] = false; });
+  }
   aplicarSessao();
+}
+const VCU = 'tc_ver_como_usuario';
+function verComoUsuario(){ try{ return localStorage.getItem(VCU) === '1'; }catch(e){ return false; } }
+function faixaVcu(){
+  let f = $('vcu-faixa');
+  const on = !!(eu && eu.admReal && !eu.admin);
+  if(!on){ if(f) f.remove(); return; }
+  if(f) return;
+  f = document.createElement('div'); f.id = 'vcu-faixa';
+  f.innerHTML = '<span>👁 Vendo como usuário<span class="vcu-ext"> novo (2 meses grátis)</span></span><button type="button">Voltar a administrador</button>';
+  f.querySelector('button').onclick = () => trocarVcu(false);
+  document.body.appendChild(f);
+}
+async function trocarVcu(ligar){
+  try{ ligar ? localStorage.setItem(VCU, '1') : localStorage.removeItem(VCU); }catch(e){}
+  document.querySelectorAll('dialog[open]').forEach(d => { try{ d.close(); }catch(_){} });
+  try{ await carregarPerfil(fb.a.currentUser); }catch(e){ location.reload(); return; }
+  toast(ligar ? 'Você está vendo o site e os programas como um usuário novo. Para voltar, toque em “Voltar a administrador”.' : 'Você voltou a ver como administrador.');
 }
 function aplicarSessao(){
   $('acesso-fora').hidden = !!eu; $('acesso-dentro').hidden = !eu;
@@ -1116,8 +1146,10 @@ function aplicarSessao(){
     $('quem-nome').textContent = String(eu.nome || '').split(' ')[0] || eu.email;
     $('meu-codigo').textContent = codigoDe(eu.uid);
     $('bt-usuarios').hidden = !eu.admin;
+    $('bt-vercomo').hidden = !eu.admReal || !eu.admin;
     if(eu.admin) contarPendentes();
   }
+  faixaVcu();
   renderProgramas(); atualizarBarra();
 }
 $('bt-copiar-codigo').onclick = async () => {

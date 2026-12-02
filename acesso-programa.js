@@ -98,6 +98,8 @@
           var p = snap.exists() ? (snap.data() || {}) : null;
           var venc = p && paraData(p.validade);
           var vencida = !!(venc && venc.getTime() < Date.now());
+          /* VER-COMO-USUARIO (02/12/2026): administrador vendo como usuário (marca posta pelo carregador.js) abre como usuário comum com acesso */
+          if(window.TC_VER_COMO_USUARIO){ liberar(false, p && p.manutencaoObras, u.uid); return; }
           if(ehAdmin || (p && p.admin === true) || (p && p[CAMPO] === true && p.recusado !== true && !vencida)){ liberar(ehAdmin || !!(p && p.admin === true), p && p.manutencaoObras, u.uid); return; }
           if(!p){
             tela('Cadastro não encontrado', 'Termine seu cadastro e contrate ' + esc(NOME) + ' na página principal.', BT_PRINCIPAL + BT_SAIR);
