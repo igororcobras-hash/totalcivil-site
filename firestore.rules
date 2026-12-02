@@ -14,9 +14,9 @@ rules_version = '2';
 // O que estas regras garantem, no servidor (não dá para burlar pelo navegador):
 //   1. Um único cadastro por pessoa para todos os programas.
 //   2. Só os administradores liberam programas, definem validade e veem todos os cadastros.
-//   3. Ninguém se promove a administrador. Só a promoção de 14/11/2026 libera na criação da conta (profissão da lista, máx. 1 ano).
+//   3. Ninguém se promove a administrador. Só a promoção de cadastro libera na criação da conta (desde 02/12/2026 qualquer profissão, 'outra' incluída; máx. 367 dias; a página grava 2 meses).
 //   4. O próprio usuário só pode fazer pedidos (programas, forma de pagamento, aviso de pagamento).
-//   5. Pedidos de programa personalizado: qualquer visitante envia; só o administrador lê.
+//   5. Pedidos de programa personalizado e de proposta de preços: qualquer visitante envia; só o administrador lê.
 //   6. Pagamentos recebidos: só os administradores registram e consultam.
 //   7. O código de cada programa só é entregue a quem tem o programa liberado.
 //   8. Os projetos na nuvem de cada programa só são lidos e gravados pelo dono (e pelo administrador).
@@ -25,6 +25,7 @@ rules_version = '2';
 //   usuarios ................ cadastro único (página principal, carregador, todos os programas)
 //   apelidos ................ login com apelido (Orçamento)
 //   solicitacoes ............ pedidos de programa personalizado (página principal)
+//   propostas ............... solicitações de proposta de preços (página principal)
 //   pagamentos .............. pagamentos recebidos (painel do administrador)
 //   programas / partes ...... código dos programas (carregador.js; gravado pela publicação automática)
 //   projetos ................ Pavimento Flexível — projetos na nuvem
@@ -138,7 +139,7 @@ service cloud.firestore {
           && request.resource.data.gratisUsado == true
           && request.resource.data.profissao in [
                'eng-civil','eng-outra','arquiteto','tec-edificacoes','tec-estradas','tecnologo',
-               'topografo','mestre-obras','estudante','servidor-obras','setor-construcao']
+               'topografo','mestre-obras','estudante','servidor-obras','setor-construcao','outra']
           && request.resource.data.admin == false
           && request.resource.data.recusado == false
           && request.resource.data.validade is timestamp
@@ -235,6 +236,27 @@ service cloud.firestore {
                     && request.resource.data.contato is string && request.resource.data.contato.size() <= 30
                     && request.resource.data.email is string && request.resource.data.email.size() <= 120
                     && request.resource.data.descricao is string && request.resource.data.descricao.size() <= 3000;
+      allow read, delete: if admin();
+      allow update: if false;
+    }
+
+    // Solicitações de proposta de preços (página principal, PROPOSTA-01 02/12/2026):
+    // qualquer visitante envia; só o administrador lê e apaga.
+    match /propostas/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['tipo','modo','nome','organizacao','documento','cargo','whatsapp','email','usuarios','grupos','programas','obs','uid','criadoEm'])
+                    && request.resource.data.tipo in ['pf','empresa','orgao']
+                    && request.resource.data.modo in ['usuario','grupo']
+                    && request.resource.data.nome is string && request.resource.data.nome.size() <= 120
+                    && request.resource.data.organizacao is string && request.resource.data.organizacao.size() <= 160
+                    && request.resource.data.documento is string && request.resource.data.documento.size() <= 30
+                    && request.resource.data.cargo is string && request.resource.data.cargo.size() <= 80
+                    && request.resource.data.whatsapp is string && request.resource.data.whatsapp.size() <= 30
+                    && request.resource.data.email is string && request.resource.data.email.size() <= 120
+                    && request.resource.data.usuarios is int && request.resource.data.usuarios >= 1 && request.resource.data.usuarios <= 10000
+                    && request.resource.data.grupos is int && request.resource.data.grupos >= 0 && request.resource.data.grupos <= 1000
+                    && request.resource.data.programas is list && request.resource.data.programas.size() <= 30
+                    && request.resource.data.obs is string && request.resource.data.obs.size() <= 2000
+                    && request.resource.data.uid is string && request.resource.data.uid.size() <= 128;
       allow read, delete: if admin();
       allow update: if false;
     }

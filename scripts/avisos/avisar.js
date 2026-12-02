@@ -40,12 +40,16 @@ if(require.main === module){
       const q = await db.collection('usuarios').where(campo, '>', T).get();
       q.forEach(d => vistos.set(d.id, d.data()));
     }
+    /* PROPOSTA-01: solicitações de proposta de preços (coleção propostas) */
+    const TIPO = {pf: 'Pessoa física', empresa: 'Empresa', orgao: 'Órgão público'};
+    const qp = await db.collection('propostas').where('criadoEm', '>', T).get();
+    qp.forEach(d => { const x = d.data(); vistos.set('proposta_' + d.id, {__texto: 'Total Civil: Pedido de PROPOSTA DE PREÇOS\n' + (TIPO[x.tipo] || x.tipo) + (x.organizacao ? ': ' + x.organizacao : '') + '\n' + (x.nome || '') + ' · ' + (x.usuarios || 0) + ' usuário(s)' + (x.modo === 'grupo' ? ' em ' + (x.grupos || 0) + ' grupo(s)' : '') + '\n' + (x.email || '') + (x.whatsapp ? '\nWhatsApp: ' + x.whatsapp : '')}); });
     const fone = process.env.CALLMEBOT_FONE, chave = process.env.CALLMEBOT_CHAVE, topico = process.env.NTFY_TOPICO;
     if(!(fone && chave) && !topico){ console.log('Nenhum canal configurado (CALLMEBOT_FONE/CALLMEBOT_CHAVE ou NTFY_TOPICO): nada enviado e ponto de partida mantido.'); return; }
     let falhas = 0, enviados = 0;
     for(const [, u] of vistos){
-      const ev = eventos(u, ultimo); if(!ev.length) continue;
-      const texto = montar(u, ev);
+      const ev = u.__texto ? ['Pedido de proposta de preços'] : eventos(u, ultimo); if(!ev.length) continue;
+      const texto = u.__texto || montar(u, ev);
       if(fone && chave){
         try{
           const r = await fetch('https://api.callmebot.com/whatsapp.php?phone=' + encodeURIComponent(fone) + '&text=' + encodeURIComponent(texto) + '&apikey=' + encodeURIComponent(chave));
