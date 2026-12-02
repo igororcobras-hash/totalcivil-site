@@ -11078,6 +11078,7 @@ window.ocCadastrar = async function(){
 
 /* ---------- Sessão ---------- */
 async function souAdmin(){
+  if(window.TC_VER_COMO_USUARIO) return false;   // VER-COMO-USUARIO: administrador vendo como usuário
   try{ await fb.fs.getDocs(fb.fs.query(fb.fs.collection(fb.d, 'usuarios'), fb.fs.limit(1))); return true; }
   catch(e){ return false; }                     // só o administrador consegue listar usuários
 }
@@ -11111,7 +11112,7 @@ async function aoMudarSessao(u){
     tela('ocFalha');
     return;
   }
-  if(eu.admin || eu.ativo){ liberar(); return; }
+  if(eu.admin || eu.ativo || window.TC_VER_COMO_USUARIO){ liberar(); return; }   // VER-COMO-USUARIO: abre como usuário com acesso
   // sem liberação
   try{ localStorage.removeItem(KEY); }catch(e){}
   $('ocPendTxt').innerHTML = eu.solicitado
@@ -14897,7 +14898,7 @@ setInterval(function(){ try{ garantirBtnInstr(); }catch(e){} }, 1200);
   var timer = null, rodando = false, pendente = false;
 
   function ctx(){ var c = window.__tcNuvem; return (c && c.fb && c.eu) ? c : null; }
-  function souIgor(){ var c = ctx(); return !!(c && String(c.eu.email || '').toLowerCase() === IGOR); }
+  function souIgor(){ var c = ctx(); return !!(!window.TC_VER_COMO_USUARIO && c && String(c.eu.email || '').toLowerCase() === IGOR); }
   function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(m){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]; }); }
   function brl(n){ return (Number(n) || 0).toLocaleString('pt-BR', {style:'currency', currency:'BRL'}); }
   function numSimples(v){ return parseFloat(String(v == null ? '' : v).replace(',', '.')) || 0; }

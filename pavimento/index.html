@@ -1312,14 +1312,14 @@ async function carregarPerfil(u){
   const p = snap.data() || {};
   const venc = paraData(p.validade);
   // Administrador é reconhecido pelo e-mail, igual às regras do servidor.
-  const ehAdmin = listaAdmins().indexOf(String(u.email||'').toLowerCase()) >= 0 || !!p.admin;
+  const ehAdmin = !window.TC_VER_COMO_USUARIO && (listaAdmins().indexOf(String(u.email||'').toLowerCase()) >= 0 || !!p.admin); // VER-COMO-USUARIO
   return {
     uid: u.uid, email: u.email || '',
     usuario: p.usuario || nomeDeEmail(u.email),
     nome: p.nome || '', empresa: p.empresa || '',
     admin: ehAdmin, ativo: !!p.ativo, recusado: !!p.recusado, validade: venc,
     vencida: !!(venc && venc.getTime() < Date.now()),
-    get liberado(){ return this.admin || (this.ativo && !this.vencida); }
+    get liberado(){ return this.admin || !!window.TC_VER_COMO_USUARIO || (this.ativo && !this.vencida); } // VER-COMO-USUARIO
   };
 }
 

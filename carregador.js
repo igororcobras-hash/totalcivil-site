@@ -112,10 +112,28 @@ function semAutoAtualizacao(html){
   }
   return html;
 }
-function prepararPrograma(html){
+/* PATCH VER-COMO-USUARIO (02/12/2026): administrador com "Ver como usuário" ligado na página principal
+   (localStorage tc_ver_como_usuario = '1') abre o programa como um usuário comum: a lista ADMINS fica vazia,
+   TC_USUARIO.admin = false e window.TC_VER_COMO_USUARIO = true (os programas que leem o campo admin do
+   cadastro também conferem esta marca). Faixa no alto com "Voltar a administrador". Só muda a tela:
+   o servidor continua tratando a pessoa como administrador. */
+function comoUsuario(){
+  return '<script>(function(){window.TC_VER_COMO_USUARIO=true;var A=[],T;' +
+    'try{Object.defineProperty(window,"ADMINS",{configurable:true,get:function(){return A;},set:function(){}});}catch(_){}' +
+    'try{Object.defineProperty(window,"TC_USUARIO",{configurable:true,get:function(){return T;},set:function(v){if(v&&typeof v==="object")v.admin=false;T=v;}});}catch(_){}' +
+    'function faixa(){if(document.getElementById("tc-vcu"))return;var d=document.createElement("div");d.id="tc-vcu";' +
+    'd.style.cssText="position:fixed;top:4px;left:50%;transform:translateX(-50%);z-index:2147483646;background:#1a2130;color:#fff;font:600 12px/1.2 system-ui,sans-serif;border-radius:20px;padding:5px 6px 5px 12px;display:flex;gap:8px;align-items:center;box-shadow:0 2px 10px rgba(0,0,0,.25);opacity:.92";' +
+    'd.innerHTML="\uD83D\uDC41 Vendo como usu\u00e1rio <button type=\\"button\\" style=\\"font:inherit;border:0;border-radius:14px;padding:4px 10px;background:#b8410e;color:#fff;cursor:pointer\\">Voltar a administrador</button>";' +
+    'd.querySelector("button").onclick=function(){try{localStorage.removeItem("tc_ver_como_usuario");}catch(_){}location.reload();};' +
+    'document.body.appendChild(d);}' +
+    'document.readyState==="loading"?document.addEventListener("DOMContentLoaded",faixa):faixa();' +
+    '})();</' + 'script>';
+}
+function prepararPrograma(html, vcu){
   html = semAutoAtualizacao(html);
+  const ini = veu() + (vcu ? comoUsuario() : '');
   const m = /<head[^>]*>/i.exec(html);
-  return m ? html.slice(0, m.index + m[0].length) + veu() + html.slice(m.index + m[0].length) : veu() + html;
+  return m ? html.slice(0, m.index + m[0].length) + ini + html.slice(m.index + m[0].length) : ini + html;
 }
 
 /* ---- sem acesso: explica o motivo (mesmos textos da página principal) ---- */
@@ -174,7 +192,8 @@ async function entregar(fs, d){
     /* libera o Firebase para o programa iniciar o dele, com a mesma sessão */
     fb = null;
     await deleteApp(app).catch(() => {});
-    html = prepararPrograma(html);
+    let vcu = false; try{ vcu = ehAdmin && localStorage.getItem('tc_ver_como_usuario') === '1'; }catch(_){}
+    html = prepararPrograma(html, vcu);
     document.open(); document.write(html); document.close();
   }catch(e){ console.error('Carregador:', e); erro((e && e.message) || String(e)); }
 })();
