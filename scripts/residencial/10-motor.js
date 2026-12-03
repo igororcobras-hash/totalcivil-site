@@ -169,14 +169,14 @@ RES.escadaDim = function (H, tipo) {
 function amb(t, area, nome, extra) { return Object.assign({ t, area, nome: nome || TIPOS[t].n }, extra || {}); }
 function minW(it) { const T = TIPOS[it.t] || {}; return it.minW || (((T.min && T.min[1]) || 0.9) + 0.15); }
 
-function colunas(items, D) {
+function colunas(items, D, semPilha) {
   const cols = [];
   let buf = null;
   const fecha = () => { if (buf) { cols.push(buf); buf = null; } };
   items.forEach(it => {
     if (it.col) { fecha(); cols.push({ items: it.col }); return; }
     const T = TIPOS[it.t] || {};
-    if (T.peq && D >= 2.6) {
+    if (T.peq && D >= 2.6 && !semPilha && !it.solo) {
       if (!buf || buf.items.length >= Math.max(1, Math.floor(D / 1.30))) { fecha(); buf = { items: [] }; }
       buf.items.push(it); return;
     }
@@ -199,11 +199,11 @@ function larguras(cols, D, W) {
   }
   return cols.reduce((s, c) => s + c.w, 0);
 }
-function faixa(rooms, items, x0, y0, W, D, avisos) {
+function faixa(rooms, items, x0, y0, W, D, avisos, semPilha) {
   if (!items.length) return 0;
   const A = items.reduce((s, i) => s + i.area, 0);
   if (!D) D = A / W;
-  const cols = colunas(items, D);
+  const cols = colunas(items, D, semPilha);
   const tot = larguras(cols, D, W);
   if (tot > W + 0.05) avisos.push('Os ambientes de uma faixa precisam de ' + r2(tot) + ' m de largura, mas a construção tem ' + r2(W) + ' m: a planta ficou mais larga.');
   let x = x0;
@@ -238,7 +238,7 @@ function faixa(rooms, items, x0, y0, W, D, avisos) {
 /* gera a planta de UMA unidade (casa térrea ou apartamento) ou de um
    pavimento de sobrado. op: {W, garagem, corredor, ordemSala:'inicio'} */
 function planUnidade(ambs, op, avisos) {
-  const W = op.W, rooms = [];
+  const W = op.W, rooms = [], modo = op.modo || 'simples';
   const A = t => ambs.filter(a => a.t === t);
   const area = a => (+a.w || 0) * (+a.d || 0);
   let y = 0;
@@ -267,6 +267,10 @@ function planUnidade(ambs, op, avisos) {
     }
     y = D0;
   }
+  /* MODO 'vertical': sala na frente na largura toda e uma circulação no sentido da
+     profundidade, com os cômodos em duas colunas encostadas nela (todos com parede
+     externa e porta para a circulação). Serve para terreno/apartamento estreito. */
+  if (modo === 'vertical') return planVertical(ambs, op, avisos, rooms, y);
   /* faixa 1: social */
   const soc = [];
   const salaL = A('sala').concat(A('jantar'));
@@ -286,8 +290,6 @@ function planUnidade(ambs, op, avisos) {
   const D1 = socI.length ? Math.max(op.minD1 || 3.0, As / W, socI.some(i => i.col && i.col.length > 1) ? 3.5 : 0) : 0;
   /* coluna de cozinha: largura mínima 1,80 */
   socI.forEach(i => { if (i.col) i.col.forEach(c => c.minW = c.t === 'cozinha' ? 1.95 : 1.35); });
-  const fixCol = socI.map(i => i.col ? { col: i.col } : i);
-  if (fixCol.length) { faixa(rooms, fixCol, 0, y, W, D1, avisos); y += D1; }
   /* faixa 2 e 3: corredor + íntimos */
   const intim = [];
   A('quarto').forEach(a => intim.push(amb('quarto', area(a), a.nome, { id: a.id, ref: a.id })));
@@ -299,18 +301,103 @@ function planUnidade(ambs, op, avisos) {
     const ab = 3.2;
     intim.push({ col: [amb('closet', ab * 0.7, 'Closet', { minW: 1.45, de: a.id }), amb('banhoSuite', ab, 'Banho ' + a.nome.toLowerCase(), { minW: 1.45, de: a.id })], area: ab * 1.7 });
   });
+  /* MODO 'duas': os íntimos que não cabem na faixa de baixo sobem para a faixa
+     de cima (ao lado da sala), e a circulação fica entre as duas: todos encostam nela */
+  let sobe = [];
+  if (modo === 'duas' && intim.length) {
+    const grupos = [];
+    intim.forEach(i => { if (i.col && grupos.length && grupos[grupos.length - 1][0].t === 'suite') grupos[grupos.length - 1].push(i); else grupos.push([i]); });
+    const larg = g => g.reduce((s, i) => s + (i.col ? 1.6 : Math.max(minW(i), i.area / 3.0)), 0);
+    const fica = []; let usado = 0;
+    grupos.forEach(g => { const l = larg(g); if (!fica.length || usado + l <= W + 0.01) { fica.push(g); usado += l; } else sobe.push(g); });
+    intim.length = 0; fica.forEach(g => intim.push(...g));
+    sobe = [].concat(...sobe).map(i => i.col ? i : Object.assign(i, { solo: 1 }));
+  }
+  const fixCol = socI.map(i => i.col ? { col: i.col } : i).concat(sobe);
+  if (fixCol.length) {
+    const Asb = sobe.reduce((s, i) => s + i.area, 0);
+    const D1b = sobe.length ? Math.max(D1, (As + Asb) / W, 3.0) : D1;
+    faixa(rooms, fixCol, 0, y, W, D1b, avisos, modo === 'duas'); y += D1b;
+  }
   if (intim.length) {
     const nPortas = intim.filter(i => !i.col).length;
-    if (nPortas >= 2 || op.corredor) {
+    if (nPortas >= 2 || op.corredor || modo === 'duas') {
       rooms.push({ id: uid('c'), t: 'circulacao', nome: 'Circulação', x: 0, y: r3(y), w: r3(W), h: 1.10, aberto: false });
       y += 1.10;
     }
     const Ai = intim.reduce((s, i) => s + i.area, 0);
     const D3 = Math.max(2.8, Ai / W);
-    faixa(rooms, intim, 0, y, W, D3, avisos);
+    faixa(rooms, intim, 0, y, W, D3, avisos, modo !== 'simples');
     y += D3;
   }
   return { rooms, D: r3(y), W };
+}
+
+function planVertical(ambs, op, avisos, rooms, y) {
+  const W = op.W, CW = 1.10, nuc = !!op.nucleo;
+  const A = t => ambs.filter(a => a.t === t);
+  const area = a => (+a.w || 0) * (+a.d || 0);
+  /* frente: salas (no prédio também a sala de jantar), todas com janela na fachada */
+  const frente = A('sala').concat(nuc ? A('jantar') : []);
+  if (frente.length) {
+    const As = frente.reduce((s, a) => s + area(a), 0);
+    const Ds = Math.max(3.0, As / W);
+    let x = 0;
+    frente.forEach(a => { const w = W * area(a) / As; rooms.push({ id: a.id, t: a.t, nome: a.nome, x: r3(x), y: r3(y), w: r3(w), h: r3(Ds), aberto: false, ref: a.id }); x += w; });
+    y += Ds;
+  }
+  const grupos = [];
+  if (!nuc) A('jantar').forEach(a => grupos.push([[a, 'jantar']]));
+  const coz = A('cozinha'), serv = A('servico');
+  if (coz.length) grupos.push(coz.map(a => [a, 'cozinha']).concat(serv.map(a => [a, 'servico'])));
+  else serv.forEach(a => grupos.push([[a, 'servico']]));
+  A('lavabo').concat(A('despensa')).forEach(a => grupos.push([[a, a.t]]));
+  A('escritorio').concat(A('quarto')).forEach(a => grupos.push([[a, a.t]]));
+  A('banheiro').forEach(a => grupos.push([[a, 'banheiro']]));
+  A('suite').forEach(a => grupos.push([[a, 'suite'], [{ id: uid('k'), w: 1.4, d: 1.6, nome: 'Closet', de: a.id }, 'closet'], [{ id: uid('b'), w: 1.5, d: 2.2, nome: 'Banho ' + a.nome.toLowerCase(), de: a.id }, 'banhoSuite']]));
+  const gA = g => g.reduce((s, [a]) => s + area(a), 0);
+  /* colunas: [0] junto da divisa esquerda (no prédio = junto do núcleo, sem janela), [1] à direita da circulação */
+  let ws, xs, xc, cols2;
+  if (nuc) {
+    const interno = g => g.every(([, t]) => ['banheiro', 'lavabo', 'despensa'].indexOf(t) >= 0);
+    const gi = grupos.filter(interno), ge = grupos.filter(g => !interno(g));
+    const Ai = gi.reduce((s, g) => s + gA(g), 0), Ae = ge.reduce((s, g) => s + gA(g), 0);
+    if (!gi.length) { ws = [0, W - CW]; xc = 0; xs = [0, CW]; }
+    else {
+      let wi = (W - CW) * Ai / (Ai + Ae); wi = cl(wi, 1.35, Math.max(1.35, W - CW - 2.6));
+      ws = [wi, W - CW - wi]; xc = wi; xs = [0, wi + CW];
+    }
+    cols2 = [gi, ge];
+  } else {
+    const dois = (W - CW) / 2 >= 2.2;
+    const w2 = dois ? (W - CW) / 2 : W - CW;
+    ws = dois ? [w2, w2] : [0, w2]; xc = dois ? w2 : 0; xs = dois ? [0, w2 + CW] : [0, CW];
+    cols2 = [[], []]; const alt = [0, 0];
+    grupos.forEach(g => { const k = dois ? (alt[1] < alt[0] - 1e-6 ? 1 : 0) : 1; cols2[k].push(g); alt[k] += gA(g) / ws[k]; });
+  }
+  const cols = [[], []];
+  cols2.forEach((gs, k) => gs.forEach(g => g.forEach(([a, t]) => {
+    const T = TIPOS[t] || {};
+    const mn = Math.max(1.2, (T.min && T.min[1]) ? T.min[1] + 0.15 : 1.2);
+    cols[k].push({ id: a.id, t, nome: a.nome, x: r3(xs[k]), y: 0, w: r3(ws[k]), h: Math.max(mn, area(a) / ws[k]), aberto: !!T.aberto, ref: a.de ? undefined : a.id, de: a.de });
+  })));
+  const alt = cols.map(c => c.reduce((s, r) => s + r.h, 0));
+  const L = Math.max(alt[0], alt[1]);
+  cols.forEach((c, k) => {
+    const gap = L - alt[k]; if (!c.length) return;
+    if (gap > 1e-6) {
+      let alvo = c.filter(r => (TIPOS[r.t] || {}).perm);
+      if (!alvo.length) alvo = c.filter(r => !(TIPOS[r.t] || {}).wc && r.t !== 'closet');
+      if (!alvo.length) alvo = c;
+      const ah = alvo.reduce((s, r) => s + r.h, 0);
+      alvo.forEach(r => r.h += gap * r.h / ah);
+    }
+    /* encadeia as cotas (sem frestas de arredondamento) */
+    let yy = r3(y);
+    c.forEach((r, i) => { r.y = yy; const fim = i === c.length - 1 ? r3(y + L) : r3(yy + r.h); r.h = r3(fim - yy); yy = fim; rooms.push(r); });
+  });
+  if (L > 1e-6) rooms.push({ id: uid('c'), t: 'circulacao', nome: 'Circulação', x: r3(xc), y: r3(y), w: CW, h: r3(L), aberto: false });
+  return { rooms, D: r3(y + L), W };
 }
 
 /* encurta a circulação até a última porta que ela precisa atender */
@@ -387,7 +474,8 @@ function largurasFaixas(ambs) {
 }
 RES.largurasFaixas = largurasFaixas;
 
-RES.gerarPlantas = function (P) {
+RES.gerarPlantas = function (P, ov) {
+  ov = ov || {};
   const E = P.edif, avisos = [];
   const ambs = (P.amb || []).map(a => Object.assign({}, a));
   const Wd = RES.larguraDisp(P), Dd = RES.profDisp(P);
@@ -397,10 +485,10 @@ RES.gerarPlantas = function (P) {
   if (E.tipo === 'casa') {
     const Au = RES.areaUtilAlvo(ambs.filter(a => a.t !== 'garagem' && a.t !== 'varanda'));
     const LF = largurasFaixas(ambs);
-    let W = larg || Math.min(Wd, Math.max(7, Math.sqrt(Au * 1.15), LF.minSoc + 0.3, LF.minInt + 0.3, 0.9 * Math.max(LF.nomSoc, LF.nomInt)));
+    let W = ov.W || larg || Math.min(Wd, Math.max(7, Math.sqrt(Au * 1.15), LF.minSoc + 0.3, LF.minInt + 0.3, 0.9 * Math.max(LF.nomSoc, LF.nomInt)));
     const gw = ambs.filter(a => a.t === 'garagem').length * 2.6;
-    if (!larg && gw) W = Math.min(Wd, Math.max(W, gw + 2.5));
-    const U = planUnidade(ambs, { W }, avisos);
+    if (!larg && !ov.W && gw) W = Math.min(Wd, Math.max(W, gw + 2.5));
+    const U = planUnidade(ambs, { W, modo: ov.modo }, avisos);
     enxugaCirculacao(U.rooms);
     out.pavs.terreo = U.rooms; out.W = U.W; out.D = U.D;
   } else if (E.tipo === 'sobrado') {
@@ -411,9 +499,9 @@ RES.gerarPlantas = function (P) {
     const Au = RES.areaUtilAlvo(term.filter(a => a.t !== 'garagem' && a.t !== 'varanda'));
     const Asup = RES.areaUtilAlvo(sup);
     const LF = largurasFaixas(term), LS = largurasFaixas(sup);
-    let W = larg || Math.min(Wd, Math.max(6.5, Math.sqrt(Math.max(Au, Asup) * 0.9) + 1.2, LF.minSoc * 0.6 + 1.5, LS.minInt * 0.55 + 1.5));
+    let W = ov.W || larg || Math.min(Wd, Math.max(6.5, Math.sqrt(Math.max(Au, Asup) * 0.9) + 1.2, LF.minSoc * 0.6 + 1.5, LS.minInt * 0.55 + 1.5));
     const gw = term.filter(a => a.t === 'garagem').length * 2.6;
-    if (!larg && gw) W = Math.min(Wd, Math.max(W, gw + 2.5));
+    if (!larg && !ov.W && gw) W = Math.min(Wd, Math.max(W, gw + 2.5));
     const Wi = W - 1.20;
     const A = t => term.filter(a => a.t === t);
     const area = a => (+a.w || 0) * (+a.d || 0);
@@ -472,10 +560,15 @@ RES.gerarPlantas = function (P) {
     if (yc > yS) { /* faixa entre a frente e o corredor: estica a frente */ supR.forEach(r => { if (Math.abs(r.y + r.h - yS) < 1e-3) r.h = r3(r.h + yc - yS); }); }
     supR.push({ id: uid('c'), t: 'circulacao', nome: 'Circulação', x: 0, y: r3(yc), w: r3(Wi), h: 1.10, aberto: false });
     let Ds = yc + 1.10;
-    if (fu.length) {
+    if (fu.length && ov.modo === 'vertical') {
+      /* fundo do superior com circulação no sentido da profundidade, saindo da circulação principal */
+      const pseudo = fu.filter(i => !i.col && i.t !== 'varanda').map(i => ({ id: i.id, t: i.t, nome: i.nome, w: i.area, d: 1 }));
+      const V = planVertical(pseudo, { W: Wi }, avisos, supR, Ds);
+      Ds = V.D;
+    } else if (fu.length) {
       const Au2 = fu.reduce((s, i) => s + i.area, 0);
       const Db = Math.max(2.8, Au2 / Wi);
-      faixa(supR, fu.filter(i => i.t !== 'varanda'), 0, Ds, Wi, Db, avisos);
+      faixa(supR, fu.filter(i => i.t !== 'varanda'), 0, Ds, Wi, Db, avisos, (ov.modo || 'simples') !== 'simples');
       Ds += Db;
     }
     const D = Math.max(Dt, Ds);
@@ -502,8 +595,9 @@ RES.gerarPlantas = function (P) {
     const lados = nA === 1 ? 1 : 2;
     const filas = nA === 4 ? 2 : 1;
     let Wa = larg ? (larg - Wc) / lados : Math.min((Wd - Wc) / lados, Math.max(6.0, Math.sqrt(Au * 1.2)));
+    if (ov.W) Wa = ov.W;
     Wa = Math.max(5.0, Wa);
-    const U = planUnidade(ambs.filter(a => a.t !== 'garagem'), { W: Wa, sala: 'inicio', minD1: 3.2 }, avisos);
+    const U = planUnidade(ambs.filter(a => a.t !== 'garagem'), { W: Wa, sala: 'inicio', minD1: 3.2, modo: ov.modo, nucleo: true }, avisos);
     enxugaCirculacao(U.rooms);
     const Du = U.D;
     const tipo = [];
@@ -782,10 +876,10 @@ RES.util = function (r, op) {
 };
 
 /* ═════════════ CÁLCULO COMPLETO ═════════════ */
-RES.calc = function (P) {
+function calc0(P, ov) {
   const S = P.estr, E = P.edif;
   const eExt = +S.eExt || 0.15, eInt = +S.eInt || 0.15;
-  const G = RES.gerarPlantas(P);
+  const G = RES.gerarPlantas(P, ov);
   const niv = RES.niveis(P);
   const R = { G, niv, pav: {}, avisos: [], W: G.W, D: G.D };
   G.avisos.forEach(t => R.avisos.push({ n: 'alerta', t }));
@@ -827,7 +921,51 @@ RES.calc = function (P) {
   }
   if (E.tipo === 'edificio' && (+E.pav || 0) >= 5 && !G.elev) R.avisos.push({ n: 'alerta', t: 'Edifício com 5 ou mais pavimentos: elevador obrigatório pela maioria dos códigos.' });
   return R;
+}
+/* ═════════════ CORREÇÃO AUTOMÁTICA DA PLANTA ═════════════
+   A cada cálculo (cômodo inserido, medida mudada, terreno mudado) o programa
+   testa outras larguras da construção/apartamento e outros arranjos
+   ('simples', 'semPilha' = banheiros lado a lado, 'duas' = quartos dos dois lados
+   da circulação) e fica com o de MENOS erros, depois menos alertas. Desliga com
+   P.edif.autoCorrige = false; não age em planta ajustada à mão nem com largura digitada. */
+RES.contaAvisos = R => { const e = R.avisos.filter(a => a.n === 'erro').length; return { e, a: R.avisos.length - e }; };
+const nota = R => { const c = RES.contaAvisos(R); return c.e * 1000 + c.a * 10 + R.G.W * R.G.D * 0.002; };
+RES.calc = function (P) {
+  const base = calc0(P, {});
+  const E = P.edif;
+  const manual = Object.keys(P.plantas || {}).some(k => (P.plantas[k] || []).length);
+  const cb = RES.contaAvisos(base);
+  base.auto = { ligado: E.autoCorrige !== false, mudou: false, antes: cb, depois: cb };
+  if (E.autoCorrige === false || manual || (cb.e === 0 && cb.a === 0)) return base;
+  const Wd = RES.larguraDisp(P);
+  const larg = +E.larg > 0;
+  let Ws = [];
+  if (!larg) {
+    if (E.tipo === 'edificio') {
+      const nA = (+E.aptos === 4) ? 4 : (+E.aptos === 1 ? 1 : 2), lados = nA === 1 ? 1 : 2;
+      const Wc = (+E.pav || 1) >= 5 ? 4.40 : 2.80, Wmax = (Wd - Wc) / lados;
+      for (let w = 5.0; w <= Wmax + 1e-6; w += 0.4) Ws.push(r2(w));
+      if (Wmax >= 5.0) Ws.push(r2(Wmax));
+    } else {
+      const w0 = E.tipo === 'sobrado' ? 6.0 : 6.0;
+      for (let w = w0; w <= Wd + 1e-6; w += 0.5) Ws.push(r2(w));
+      Ws.push(r2(Wd));
+    }
+  }
+  Ws = [null].concat([...new Set(Ws)]);
+  let best = base, bn = nota(base), bov = null;
+  ['simples', 'semPilha', 'duas', 'vertical'].forEach(modo => Ws.forEach(W => {
+    if (modo === 'simples' && W == null) return;
+    const ov = { modo }; if (W != null) ov.W = W;
+    let R; try { R = calc0(P, ov); } catch (e) { return; }
+    const n = nota(R);
+    if (n < bn - 1e-9) { best = R; bn = n; bov = ov; }
+  }));
+  const cd = RES.contaAvisos(best);
+  best.auto = { ligado: true, mudou: !!bov, antes: cb, depois: cd, modo: bov ? bov.modo : 'simples', W: bov && bov.W, Wantes: E.tipo === 'edificio' ? base.G.Wa : base.G.W, Wdepois: E.tipo === 'edificio' ? best.G.Wa : best.G.W };
+  return best;
 };
+
 function pct(v) { return (v * 100).toFixed(1).replace('.', ',') + ' %'; }
 RES.pct = pct;
 

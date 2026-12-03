@@ -151,9 +151,21 @@ function status() {
     `<span class="chip ${A.CA > (+T.ca || 99) ? 'err' : 'ok'}">CA ${n2(A.CA, 2)}</span>`,
     `<span class="chip ${A.TP < (+T.perm || 0) ? 'err' : 'ok'}">Permeável ${n2(A.TP * 100, 1)} %</span>`,
     `<span class="chip">${R.G.pavs ? Object.keys(R.pav).length : 1} planta(s) · ${R.niv.L.length} pav.</span>`,
+    (R.auto && R.auto.mudou && R.auto.depois.e < R.auto.antes.e) ? `<span class="chip ok" title="A planta foi rearrumada sozinha">🛠 corrigida: ${R.auto.antes.e} → ${R.auto.depois.e} erro(s)</span>` : '',
     erros ? `<span class="chip err cl" data-ir="${ABAS.length - 1}">⛔ ${erros} erro(s)</span>` : '',
     al ? `<span class="chip warn cl" data-ir="${ABAS.length - 1}">⚠ ${al} alerta(s)</span>` : (erros ? '' : '<span class="chip ok">✔ sem erros</span>')
   ].join(' ');
+}
+const MODO_TXT = { simples: 'arranjo em faixas', semPilha: 'faixas sem cômodos empilhados', duas: 'cômodos íntimos também ao lado da faixa social', vertical: 'circulação no sentido da profundidade, cômodos dos dois lados' };
+function autoHTML() {
+  const a = R && R.auto; if (!a) return '';
+  const lig = a.ligado;
+  const btn = `<button class="bt peq" data-act="autoTroca">${lig ? '⏸ Desligar a correção automática' : '🛠 Ligar a correção automática'}</button>`;
+  if (!lig) return `<div class="av alerta" style="margin-bottom:10px">⏸ Correção automática desligada: a planta usa só as larguras e o arranjo padrão. ${btn}</div>`;
+  const melhorou = a.mudou && (a.depois.e < a.antes.e || (a.depois.e === a.antes.e && a.depois.a < a.antes.a));
+  if (!melhorou) return `<div class="aj" style="margin:0 0 8px">🛠 Correção automática ligada: ao pôr ou tirar cômodos o programa rearruma a planta para não dar erro. ${btn}</div>`;
+  const larg = a.Wdepois && Math.abs(a.Wdepois - a.Wantes) > 0.01 ? `; largura ${P.edif.tipo === 'edificio' ? 'do apartamento' : 'da construção'} ${n2(a.Wantes)} → ${n2(a.Wdepois)} m` : '';
+  return `<div class="av" style="background:var(--ok-bg);color:var(--ok-ink);margin-bottom:10px">🛠 <b>Correção automática:</b> ${a.antes.e} erro(s) e ${a.antes.a} alerta(s) → <b>${a.depois.e} erro(s) e ${a.depois.a} alerta(s)</b>. Arranjo: ${h(MODO_TXT[a.modo] || a.modo)}${larg}. ${btn}</div>`;
 }
 function card(tit, corpo, dica) { return `<div class="card">${tit ? `<h2>${tit}</h2>` : ''}${dica ? `<p class="dica">${dica}</p>` : ''}${corpo}</div>`; }
 function grade(c) { return `<div class="fg">${c}</div>`; }
@@ -240,7 +252,7 @@ function vAmb() {
   const tot = P.amb.reduce((s, a) => s + a.w * a.d, 0);
   const manual = Object.keys(P.plantas || {}).some(k => (P.plantas[k] || []).length);
   return card('3. Ambientes' + (P.edif.tipo === 'edificio' ? ' de UM apartamento tipo' : ''),
-    (manual ? `<div class="av alerta" style="margin-bottom:10px">⚠ Você ajustou a planta à mão. Mudanças aqui só aparecem na planta se voltar ao automático. <button class="bt peq" data-act="plantaAuto">↺ Voltar a planta ao automático</button></div>` : '') +
+    autoHTML() + (manual ? `<div class="av alerta" style="margin-bottom:10px">⚠ Você ajustou a planta à mão. Mudanças aqui só aparecem na planta se voltar ao automático. <button class="bt peq" data-act="plantaAuto">↺ Voltar a planta ao automático</button></div>` : '') +
     `<div class="prog">${cnts}</div>`,
     'Toque em + e − para dizer quantos cômodos quer. Circulação, hall, escada, closet e banho da suíte o programa cria sozinho.') +
     card('Medidas de cada ambiente (desejadas)', `<div class="tw"><table class="t"><thead><tr><th></th><th>Nome</th><th>Largura (m)</th><th>Comprimento (m)</th><th class="n">Área (m²)</th>${sob ? '<th>Pavimento</th>' : ''}<th></th></tr></thead><tbody>${linhas}</tbody><tfoot><tr><td></td><td>Total desejado</td><td></td><td></td><td class="n">${n2(tot)}</td>${sob ? '<td></td>' : ''}<td></td></tr></tfoot></table></div>`,
@@ -385,7 +397,7 @@ function vPlanta() {
     <div style="display:grid;grid-template-columns:repeat(3,40px);gap:4px;justify-content:center"><span></span><button class="bt peq" data-mv="0,0.1">↑</button><span></span><button class="bt peq" data-mv="-0.1,0">←</button><span></span><button class="bt peq" data-mv="0.1,0">→</button><span></span><button class="bt peq" data-mv="0,-0.1">↓</button><span></span></div>
     <p class="aj">Passo de 10 cm. Shift + arrastar = livre (sem encaixe).</p></div>` : `<div class="card" style="margin:0"><p class="aj">Toque num cômodo do desenho para ver as medidas, mover ou mudar o tamanho.</p></div>`;
   const av = R.avisos.filter(a => !a.pav || a.pav === selPav);
-  return card('8. Planta baixa', `<div class="dbar">${ks.map(k => `<button class="bt peq${k === selPav ? ' on' : ''}" data-pav="${k}">${h(nomes[k] || k)}</button>`).join('')}<span class="sep"></span>
+  return card('8. Planta baixa', autoHTML() + `<div class="dbar">${ks.map(k => `<button class="bt peq${k === selPav ? ' on' : ''}" data-pav="${k}">${h(nomes[k] || k)}</button>`).join('')}<span class="sep"></span>
       ${fldVis('cotas', 'Cotas')}${fldVis('moveis', 'Móveis')}${fldVis('corte', 'Linhas de corte')}<span class="sep"></span>
       ${manual ? '<span class="chip warn">ajustada à mão</span> <button class="bt peq" data-act="plantaAuto">↺ Automático</button>' : '<span class="chip">automática</span>'}
       <button class="bt peq" data-act="svgPlanta">⬇ SVG</button></div>
@@ -594,6 +606,7 @@ function ligarEventos() {
       case 'b-tema': { const r = document.documentElement; const t = r.dataset.theme === 'dark' ? 'light' : 'dark'; r.dataset.theme = t; try { localStorage.setItem(LSC, JSON.stringify({ tema: t })); } catch (e) { } return; }
       case 'b-exp': { const m = $('#menu-exp'); m.hidden = !m.hidden; return; }
       case 'abrirArq': fechaModal(); return $('#f-abrir').click();
+      case 'autoTroca': return editar(() => { P.edif.autoCorrige = P.edif.autoCorrige === false; });
       case 'plantaAuto': if (!confirm('Voltar a planta ao automático? Os ajustes feitos à mão serão perdidos.')) return; return editar(() => { P.plantas = {}; selRoom = null; });
       case 'svgPlanta': return baixar(nomeArq('_planta_' + selPav + '.svg'), svgDe(plantaCena(P, R, selPav)), 'image/svg+xml');
     }
