@@ -39,7 +39,7 @@ rules_version = '2';
 //   (Visitas Técnicas, Estrutura em Concreto e Imagens GoogleEarth não usam o Firestore para dados;
 //    config/avisos é gravado só pela rotina do GitHub com conta de serviço, que não passa por estas regras.)
 // Campos de liberação no cadastro: ativo (Pavimento Flexível), orcamentoAtivo, intertravadoAtivo,
-// drenagemAtivo, drenagem2Ativo, esgotoAtivo, estruturaAtivo, visitasAtivo, manutencaoAtivo, googleearthAtivo
+// drenagemAtivo, drenagem2Ativo, esgotoAtivo, estruturaAtivo, visitasAtivo, manutencaoAtivo, googleearthAtivo, residencialAtivo
 // (os mesmos de PROGRAMAS no index.html e de scripts/publicar/montar-site.js).
 // ════════════════════════════════════════════════════════════════════════
 
@@ -107,7 +107,7 @@ service cloud.firestore {
                'ativo','admin','recusado','validade','criadoEm',
                'orcamentoSolicitado','orcamentoAtivo','intertravadoSolicitado','intertravadoAtivo',
                'drenagemSolicitado','drenagemAtivo','drenagem2Solicitado','drenagem2Ativo','esgotoSolicitado','esgotoAtivo','estruturaAtivo','visitasSolicitado','visitasAtivo','manutencaoSolicitado','manutencaoAtivo',
-               'googleearthSolicitado','googleearthAtivo',
+               'googleearthSolicitado','googleearthAtivo','residencialSolicitado','residencialAtivo',
                'programasPedidos','formaPagamento','plano','tipoPedido','pedidoEm','indicadoPor'])
           && request.resource.data.ativo == false
           && request.resource.data.admin == false
@@ -121,7 +121,8 @@ service cloud.firestore {
           && falsoOuAusente(request.resource.data, 'estruturaAtivo')
           && falsoOuAusente(request.resource.data, 'visitasAtivo')
           && falsoOuAusente(request.resource.data, 'manutencaoAtivo')
-          && falsoOuAusente(request.resource.data, 'googleearthAtivo');
+          && falsoOuAusente(request.resource.data, 'googleearthAtivo')
+          && falsoOuAusente(request.resource.data, 'residencialAtivo');
     }
 
     // Cadastro da promoção (1 ano de acesso para testar). A lista de profissões precisa ser igual
@@ -132,7 +133,7 @@ service cloud.firestore {
                'ativo','admin','recusado','validade','criadoEm',
                'orcamentoSolicitado','orcamentoAtivo','intertravadoSolicitado','intertravadoAtivo',
                'drenagemSolicitado','drenagemAtivo','drenagem2Solicitado','drenagem2Ativo','esgotoSolicitado','esgotoAtivo','estruturaAtivo','visitasSolicitado','visitasAtivo','manutencaoSolicitado','manutencaoAtivo',
-               'googleearthSolicitado','googleearthAtivo',
+               'googleearthSolicitado','googleearthAtivo','residencialSolicitado','residencialAtivo',
                'programasPedidos','formaPagamento','plano','tipoPedido','pedidoEm','indicadoPor',
                'promo1ano','profissao','gratisUsado'])
           && request.resource.data.promo1ano == true
@@ -162,7 +163,8 @@ service cloud.firestore {
         'concreto': 'estruturaAtivo',
         'visitas': 'visitasAtivo',
         'manutencao': 'manutencaoAtivo',
-        'googleearth': 'googleearthAtivo'
+        'googleearth': 'googleearthAtivo',
+        'residencial': 'residencialAtivo'
       }.get(prog, '');
     }
     function podeUsar(prog) {
@@ -197,7 +199,7 @@ service cloud.firestore {
       allow update: if admin()
                     || (logado() && uid == request.auth.uid
                         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-                             'orcamentoSolicitado','intertravadoSolicitado','drenagemSolicitado','drenagem2Solicitado','esgotoSolicitado','visitasSolicitado','manutencaoSolicitado','googleearthSolicitado',
+                             'orcamentoSolicitado','intertravadoSolicitado','drenagemSolicitado','drenagem2Solicitado','esgotoSolicitado','visitasSolicitado','manutencaoSolicitado','googleearthSolicitado','residencialSolicitado',
                              'programasPedidos','formaPagamento','plano','tipoPedido','pedidoEm','indicadoPor','pagamentoAvisadoEm'])
                         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['orcamentoSolicitado'])
                             || request.resource.data.orcamentoSolicitado == true)
@@ -211,6 +213,8 @@ service cloud.firestore {
                             || request.resource.data.esgotoSolicitado == true)
                         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['visitasSolicitado'])
                             || request.resource.data.visitasSolicitado == true)
+                        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['residencialSolicitado'])
+                            || request.resource.data.residencialSolicitado == true)
                         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['manutencaoSolicitado'])
                             || request.resource.data.manutencaoSolicitado == true)
                         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['googleearthSolicitado'])

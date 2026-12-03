@@ -589,6 +589,9 @@ const PROGRAMAS = [
    video:'/videos/concreto-apresentacao.mp4',
    desc:'Dimensione sapatas, estacas, radier e sapata corrida de forma rápida e segura, conforme a NBR 6118:2023 e a NBR 6122:2022.',
    ico:'<path d="M10 6v34M36 6v34M4 14h38M4 32h38"/><circle cx="10" cy="14" r="1.6"/><circle cx="36" cy="14" r="1.6"/><circle cx="10" cy="32" r="1.6"/><circle cx="36" cy="32" r="1.6"/>'},
+  {key:'residencial',  campo:'residencialAtivo',  solic:'residencialSolicitado',  nome:'Projeto Residencial',          url:'/residencial/',  disp:true,
+   desc:'Projeto de casa, sobrado ou prédio pronto para a prefeitura. Informe o terreno e os cômodos: saem planta baixa, cortes pelas janelas do banheiro e da cozinha, fachada, situação, fossa e sumidouro, quadro de áreas, memorial, 3D e a prancha única de legalização em DWG e PDF.',
+   ico:'<path d="M5 22 23 7l18 15"/><path d="M10 18v21h26V18"/><path d="M19 39V28h8v11"/><path d="M28 21h5v5h-5z"/>'},
   {key:'manutencao',   campo:'manutencaoAtivo',   solic:'manutencaoSolicitado',   nome:'Serviços Públicos',           url:'/manutencao/',   disp:true,
    desc:'Planeje a manutenção das ruas do campo ao relatório. Faça a vistoria com fotos georreferenciadas, organize prioridades e semanas e acompanhe as execuções. RDO, relatório fotográfico e medição em Excel saem prontos.',
    ico:'<path d="M6 38 18 8h10l12 30"/><path d="M23 14v4M23 24v4M23 34v4"/>'},
@@ -797,7 +800,7 @@ async function abrirPrograma(url){
 document.addEventListener('click', ev => {
   const a = ev.target.closest('a[href]'); if(!a) return;
   const href = a.getAttribute('href');
-  if(!/^\/(pavimento|orcamento|intertravado|drenagem|drenagem2|esgoto|concreto|visitas|manutencao|googleearth)\/$/.test(href) || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+  if(!/^\/(pavimento|orcamento|intertravado|drenagem|drenagem2|esgoto|concreto|visitas|manutencao|googleearth|residencial)\/$/.test(href) || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
   ev.preventDefault(); a.style.opacity = '.6'; abrirPrograma(href);
 });
 
@@ -946,6 +949,7 @@ $('form-cadastro').addEventListener('submit', async ev => {
       };
       if(ks.includes('drenagem2')){ perfil.drenagem2Solicitado = true; perfil.drenagem2Ativo = false; }   /* só quem pede o Drenagem 2 (regras do Firestore com drenagem2*) */
       if(ks.includes('esgoto')){ perfil.esgotoSolicitado = true; perfil.esgotoAtivo = false; }   /* só quem pede o Esgoto (regras do Firestore com esgoto*) */
+      if(ks.includes('residencial')){ perfil.residencialSolicitado = true; perfil.residencialAtivo = false; }
       if(indic && indic !== codigoDe(uid)) perfil.indicadoPor = indic;
       if(promo){
         /* promoção: todos os programas disponíveis por 2 meses (PROMO-02); se as regras do servidor ainda não aceitarem, grava o cadastro normal */
@@ -972,6 +976,7 @@ $('form-cadastro').addEventListener('submit', async ev => {
         programasPedidos: ks, formaPagamento: pag, plano, tipoPedido, pedidoEm: fs.serverTimestamp()};
       if(ks.includes('drenagem2')){ perfil.drenagem2Solicitado = true; perfil.drenagem2Ativo = false; }
       if(ks.includes('esgoto')){ perfil.esgotoSolicitado = true; perfil.esgotoAtivo = false; }
+      if(ks.includes('residencial')){ perfil.residencialSolicitado = true; perfil.residencialAtivo = false; }
       if(indic && indic !== codigoDe(uid)) perfil.indicadoPor = indic;
       msg('cd-msg', 'Enviando pedido…', 'info');
       await gravar('set', fs.doc(d, 'usuarios', uid), perfil);
@@ -989,6 +994,7 @@ $('form-cadastro').addEventListener('submit', async ev => {
       if(ks.includes('drenagem') && !eu.drenagemSolicitado) upd.drenagemSolicitado = true;
       if(ks.includes('drenagem2') && !eu.drenagem2Solicitado) upd.drenagem2Solicitado = true;
       if(ks.includes('esgoto') && !eu.esgotoSolicitado) upd.esgotoSolicitado = true;
+      if(ks.includes('residencial') && !eu.residencialSolicitado) upd.residencialSolicitado = true;
       if(indic && !eu.indicadoPor && indic !== codigoDe(uid)) upd.indicadoPor = indic;
       msg('cd-msg', 'Enviando pedido…', 'info');
       await gravar('update', fs.doc(d, 'usuarios', uid), upd);
