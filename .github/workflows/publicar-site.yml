@@ -57,9 +57,20 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
+      # Projeto Residencial: o código fica SÓ no repositório privado igororcobras-hash/projeto-residencial.
+      # Precisa do segredo RESIDENCIAL_TOKEN (chave de leitura daquele repositório). Sem ele, o servidor
+      # continua com a última versão enviada.
+      - if: steps.conf.outputs.pronto == 'sim'
+        name: Buscar o Projeto Residencial (repositório privado)
+        env:
+          TOKEN: ${{ secrets.RESIDENCIAL_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then echo "::notice::Falta o segredo RESIDENCIAL_TOKEN: o Projeto Residencial não foi atualizado nesta publicação."; exit 0; fi
+          git clone --depth 1 "https://x-access-token:${TOKEN}@github.com/igororcobras-hash/projeto-residencial.git" _privados/projeto-residencial
+          sh _privados/projeto-residencial/build.sh "$PWD/residencial/index.html"
       - if: steps.conf.outputs.pronto == 'sim'
         name: Instalar firebase-admin
-        run: npm install --no-save --no-package-lock firebase-admin@13
+        run: npm install --no-save --no-package-lock firebase-admin@13 terser@5
       - if: steps.conf.outputs.pronto == 'sim'
         name: Enviar programas ao Firestore e montar o site público
         env:

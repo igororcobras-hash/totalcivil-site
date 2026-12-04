@@ -121,6 +121,10 @@
     var re = /<script[^>]*src="\/acesso-programa\.js"[^>]*><\/script>/i;
     html = re.test(html) ? html.replace(re, stub) : html.replace(/<head[^>]*>/i, function(h){ return h + stub; });
     /* endereços relativos do programa (fotos de campo etc.) continuam apontando para /manutencao/ */
+    /* PATCH PROT-01: marca de quem baixou esta cópia */
+    var idm = String(acesso.uid || '').replace(/[^A-Za-z0-9]/g, ''), dtm = new Date().toISOString().slice(0, 19);
+    html = html.replace(/<head[^>]*>/i, function(h){ return h + '<!-- Total Civil - Servicos Publicos - licenca de uso de ' + idm + ' em ' + dtm +
+      '. Copia, venda ou redistribuicao proibidas. --><meta name="tc-licenca" content="' + idm + ' ' + dtm + '">'; });
     html = html.replace(/<head[^>]*>/i, function(h){ return h + '<base href="/manutencao/">' +
       '<link rel="manifest" href="/ocorrencias/manifest.webmanifest"><meta name="theme-color" content="#b8410e">' +
       '<link rel="apple-touch-icon" href="/ocorrencias/icones/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes">' +

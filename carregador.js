@@ -129,9 +129,18 @@ function comoUsuario(){
     'document.readyState==="loading"?document.addEventListener("DOMContentLoaded",faixa):faixa();' +
     '})();</' + 'script>';
 }
-function prepararPrograma(html, vcu){
+/* PATCH PROT-01 (04/12/2026): cada cópia entregue leva a marca de quem baixou (e-mail, código e data),
+   no começo do código e em window.TC_LICENCA. Se o programa aparecer copiado, a marca mostra de quem veio. */
+function marca(u){
+  const q = t => String(t || '').replace(/[<>&"'-]/g, '');
+  const em = q(u && u.email), id = q(u && u.uid), dt = new Date().toISOString().slice(0, 19);
+  return '<!-- Total Civil - ' + q(NOME) + ' - licenca de uso de ' + em + ' (' + id + ') em ' + dt + '. Copia, venda ou redistribuicao proibidas. -->' +
+    '<meta name="tc-licenca" content="' + em + ' ' + id + ' ' + dt + '">' +
+    '<script>window.TC_LICENCA=Object.freeze({email:"' + em + '",uid:"' + id + '",em:"' + dt + '"});</' + 'script>';
+}
+function prepararPrograma(html, vcu, u){
   html = semAutoAtualizacao(html);
-  const ini = veu() + (vcu ? comoUsuario() : '');
+  const ini = marca(u) + veu() + (vcu ? comoUsuario() : '');
   const m = /<head[^>]*>/i.exec(html);
   return m ? html.slice(0, m.index + m[0].length) + ini + html.slice(m.index + m[0].length) : ini + html;
 }
@@ -193,7 +202,7 @@ async function entregar(fs, d){
     fb = null;
     await deleteApp(app).catch(() => {});
     let vcu = false; try{ vcu = ehAdmin && localStorage.getItem('tc_ver_como_usuario') === '1'; }catch(_){}
-    html = prepararPrograma(html, vcu);
+    html = prepararPrograma(html, vcu, u);
     document.open(); document.write(html); document.close();
   }catch(e){ console.error('Carregador:', e); erro((e && e.message) || String(e)); }
 })();

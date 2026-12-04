@@ -27,10 +27,10 @@ const PROGRAMAS = [
   {prog: 'visitas',      campo: 'visitasAtivo',      pedido: 'visitasSolicitado',      nome: 'Visitas Técnicas'},
   {prog: 'manutencao',   campo: 'manutencaoAtivo',   pedido: 'manutencaoSolicitado',   nome: 'Serviços Públicos'},
   {prog: 'googleearth',  campo: 'googleearthAtivo',  pedido: 'googleearthSolicitado',  nome: 'Imagens GoogleEarth'},
-  {prog: 'residencial',  campo: 'residencialAtivo',  pedido: 'residencialSolicitado',  nome: 'Projeto Residencial'}
+  {prog: 'residencial',  campo: 'residencialAtivo',  pedido: 'residencialSolicitado',  nome: 'Projeto Residencial', privado: true}
 ];
 const PARTE = 900 * 1024;               // limite do Firestore: 1 MiB por documento
-const FORA_DO_SITE = new Set(['.git', '.github', 'scripts', 'node_modules', 'firestore.rules', 'README.md', '_site']);
+const FORA_DO_SITE = new Set(['.git', '.github', 'scripts', 'node_modules', 'firestore.rules', 'README.md', '_site', '_privados']);
 
 const RAIZ = path.resolve(__dirname, '..', '..');
 /* texto dos especialistas para o assistente gratuito (sempre igual ao .claude/agents/) */
@@ -100,14 +100,38 @@ async function enviarFirestore(pacotes){
 }
 
 (async () => {
-  const pacotes = PROGRAMAS.map(p => {
-    const html = fs.readFileSync(path.join(RAIZ, p.prog, 'index.html'));
-    return Object.assign({}, p, {gz: zlib.gzipSync(html, {level: 9}), versao: crypto.createHash('sha256').update(html).digest('hex').slice(0, 16)});
+  /* programa privado (código em repositório privado, montado pela rotina antes deste passo):
+     se o arquivo não veio, não envia nada — o Firestore continua com a última versão — e o site
+     público ganha só a tela de entrada. */
+  const lista = PROGRAMAS.filter(p => {
+    if(fs.existsSync(path.join(RAIZ, p.prog, 'index.html'))) return true;
+    if(p.privado){ console.log(`${p.prog}: código privado não disponível nesta publicação; o servidor continua com a última versão enviada.`); return false; }
+    throw new Error(`Falta ${p.prog}/index.html`);
   });
+  /* PATCH PROT-01: o que vai ao servidor sai embaralhado (comentários e espaços fora, nomes internos trocados);
+     o arquivo do repositório não muda. --sem-embaralhar desliga. */
+  const {embaralharHTML} = require('./embaralhar.js');
+  const semEmb = process.argv.includes('--sem-embaralhar');
+  const pacotes = [];
+  for(const p of lista){
+    let html = fs.readFileSync(path.join(RAIZ, p.prog, 'index.html'), 'utf8');
+    if(!semEmb){ const r = await embaralharHTML(html, p.prog); html = r.html; console.log(`${p.prog}: ${r.n} script(s) embaralhado(s)` + (r.falhas ? `, ${r.falhas} mantido(s) como estavam` : '')); }
+    const buf = Buffer.from(html, 'utf8');
+    pacotes.push(Object.assign({}, p, {gz: zlib.gzipSync(buf, {level: 9}), versao: crypto.createHash('sha256').update(buf).digest('hex').slice(0, 16)}));
+  }
   if(enviar) await enviarFirestore(pacotes);
   fs.rmSync(saida, {recursive: true, force: true});
   copiar(RAIZ, saida);
   for(const k of pacotes) fs.writeFileSync(path.join(saida, k.prog, 'index.html'), telaEntrada(k, k.versao));
+  for(const p of PROGRAMAS) if(p.privado && !pacotes.some(k => k.prog === p.prog)){
+    fs.mkdirSync(path.join(saida, p.prog), {recursive: true});
+    fs.writeFileSync(path.join(saida, p.prog, 'index.html'), telaEntrada(p, 'servidor'));
+  }
+  /* nenhum código de programa privado no site público */
+  for(const p of PROGRAMAS) if(p.privado){
+    const pasta = path.join(saida, p.prog);
+    for(const f of fs.readdirSync(pasta)) if(f !== 'index.html') fs.rmSync(path.join(pasta, f), {recursive: true, force: true});
+  }
   /* conferência: nenhum programa pode sair no site público */
   for(const k of pacotes){
     const pub = fs.readFileSync(path.join(saida, k.prog, 'index.html'), 'utf8');
