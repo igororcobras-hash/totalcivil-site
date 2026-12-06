@@ -89,7 +89,8 @@ function pedacos(t){
   return r;
 }
 
-async function falar(voz, texto){
+async function falar(voz, texto, spd){
+  spd = Math.max(0.5, Math.min(2, +spd || 1));
   await iniciar();
   const st = await estilo(voz);
   const ondas = [];
@@ -103,7 +104,7 @@ async function falar(voz, texto){
     const r = await sessao.run({
       input_ids: new ort.Tensor('int64', BigInt64Array.from(ids.map(BigInt)), [1, ids.length]),
       style: new ort.Tensor('float32', st.slice(n * 256, n * 256 + 256), [1, 256]),
-      speed: new ort.Tensor('float32', [1], [1])
+      speed: new ort.Tensor('float32', [spd], [1])
     });
     ondas.push(r.waveform.data);
   }
@@ -128,7 +129,7 @@ onmessage = e => {
   const m = e.data || {};
   if(m.t === 'iniciar'){ iniciar().then(() => postMessage({t: 'ok'}), err => postMessage({t: 'falhou', msg: String(err && err.message || err)})); return; }
   if(m.t === 'falar'){
-    fila = fila.then(() => falar(m.voz, m.texto)).then(
+    fila = fila.then(() => falar(m.voz, m.texto, m.spd)).then(
       b => postMessage({t: 'audio', id: m.id, wav: b}, [b]),
       err => postMessage({t: 'erro', id: m.id, msg: String(err && err.message || err)}));
   }

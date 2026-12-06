@@ -191,30 +191,56 @@ const CACHE = new Map();
 /* PATCH LV-05: Dora e Alex = vozes geradas no PRÓPRIO APARELHO (modelo Kokoro, licença Apache-2.0), em qualquer
    navegador, sem conta e sem servidor. Baixam uma vez (~125 MB) e ficam guardadas. Arquivo vozes-aparelho.js (Worker). */
 const KV = ['Dora', 'Alex'];
+/* PATCH LV-07: página isolada (coi-sw.js) = Dora/Alex com vários núcleos. Só em navegador que aceita COEP "credentialless"
+   (Chrome, Edge, Firefox); vale a partir da próxima abertura da página. window.TC_LV_SEM_COI desliga. */
+try{
+  if(!window.TC_LV_SEM_COI && 'serviceWorker' in navigator && window.isSecureContext && window.HTMLIFrameElement && 'credentialless' in HTMLIFrameElement.prototype)
+    navigator.serviceWorker.register('/leitorvoz/coi-sw.js', {scope: '/leitorvoz/'}).catch(() => {});
+}catch(e){}
 const LOCAL_OK = typeof Worker !== 'undefined' && typeof WebAssembly !== 'undefined';
 const ehNuvem = () => /^(nuvem|aparelho):/.test($('voz').value || '');
 const nomeNuvem = () => ($('voz').value || '').replace(/^(nuvem|aparelho):/, '');
 
 /* ---------- vozes ---------- */
 function curto(n){ if(/^Google/i.test(n)) return 'Google'; return n.replace(/^Microsoft |^Google /, '').replace(/\s*-\s*Portuguese.*$|\s*\(Natural\)|\s*Online|\s*Multilingual/gi, '').replace(/\s+portugu[êe]s.*$/i, ' (Google)').trim() || n; }
+/* PATCH LV-07: nome da voz sem "português" repetido (no Android as vozes se chamam "Português (Brasil)", todas iguais) */
+function nomeVoz(v){
+  const n = v.name || '';
+  if(/^[a-z]{2,3}[-_][a-z]{2,4}([-_]x[-_][a-z0-9]+)*([-_](local|network))?$/i.test(n)) return 'Voz do aparelho';
+  const t = n.replace(/^(Microsoft|Google|Apple|Samsung)\s+/i, '').replace(/\((Natural|Enhanced|Premium|Compact)\)/gi, '')
+    .replace(/\b(Online|Multilingual|Neural)\b/gi, '').replace(/[-–(),]/g, ' ')
+    .replace(/\b(portugu[êe]s|portuguese|brasil|brazil|brasileiro|do|de|pt|br|pt_br|language|idioma|voz|voice)\b/gi, ' ')
+    .replace(/\b[a-z]{2,3}[-_][a-z]{2,4}(?:[-_#][\w-]+)?\b/gi, ' ').replace(/\s+/g, ' ').trim();
+  if(t && !/^\d+$/.test(t)) return t.split(' ').slice(0, 2).join(' ');
+  if(/^Google/i.test(n)) return 'Google';
+  return 'Voz do aparelho';
+}
+function nomesVozes(lista){   /* nomes únicos: repetidos ganham 2, 3… */
+  const c = {}, r = new Map();
+  lista.forEach(v => { const b = nomeVoz(v); c[b] = (c[b] || 0) + 1; r.set(v, b + (c[b] > 1 ? ' ' + c[b] : '')); });
+  return r;
+}
 function carregarVozes(){
   vozes = synth ? synth.getVoices() : [];
   const pt = vozes.filter(v => /^pt/i.test(v.lang));
   const lista = pt.length ? pt : vozes;
   const nota = v => (/natural|online|neural/i.test(v.name) ? 10 : 0) + (/pt-BR/i.test(v.lang) ? 5 : 0) + (/Francisca|Antonio|Thalita/i.test(v.name) ? 20 : 0);
   lista.sort((a, b) => nota(b) - nota(a));
-  const locais = lista.map(v => '<option value="' + esc(v.name) + '">' + esc(curto(v.name)) + ' (' + esc(v.lang) + ')</option>').join('');
-  const kk = LOCAL_OK ? '<optgroup label="Vozes Total Civil geradas no aparelho">' + KV.map(n => '<option value="aparelho:' + n + '">' + n + '</option>').join('') + '</optgroup>' : '';
+  const NM = nomesVozes(lista);
+  const locais = lista.map(v => '<option value="' + esc(v.name) + '">' + esc(NM.get(v)) + ' (' + esc(v.lang) + ')</option>').join('');
+  const kk = LOCAL_OK ? '<optgroup label="Vozes Total Civil geradas no aparelho">' + ['Alex', 'Dora'].map(n => '<option value="aparelho:' + n + '">' + n + '</option>').join('') + '</optgroup>' : '';
   $('voz').innerHTML = NUVEM ? '<optgroup label="Vozes Total Civil (qualquer navegador)">' + NV.map(n => '<option value="nuvem:' + n + '">' + n + '</option>').join('') + '</optgroup>' + kk +
     (locais ? '<optgroup label="Vozes deste aparelho">' + locais + '</optgroup>' : '') :
     (kk ? kk + (locais ? '<optgroup label="Vozes deste aparelho">' + locais + '</optgroup>' : '') : (locais || '<option value="">Nenhuma voz encontrada</option>'));
   /* PATCH LV-02: botões com as vozes que ESTE aparelho tem (antes eram fixos Francisca/Antonio/Thalita e ficavam
      desligados no Chrome e no celular, onde essas vozes não existem: tocar neles não fazia nada) */
   const nat = ['Francisca', 'Antonio', 'Thalita'].map(n => lista.find(v => new RegExp(n, 'i').test(v.name))).filter(Boolean);
-  const bts = (nat.length ? nat.concat(lista.filter(v => !nat.includes(v))) : lista).slice(0, 3);
-  const bkk = LOCAL_OK ? KV.map(n => '<button type="button" data-nome="aparelho:' + n + '" title="Voz ' + n + ', gerada no próprio aparelho (baixa uma vez)">' + n + '</button>').join('') : '';
-  $('vozes').innerHTML = (NUVEM ? NV.map(n => '<button type="button" data-nome="nuvem:' + n + '">' + n + '</button>').join('') :
-    bts.map(v => '<button type="button" data-nome="' + esc(v.name) + '">' + esc(curto(v.name).split(' ')[0]) + '</button>').join('')) + bkk ||
+  /* PATCH LV-07: Alex, Dora e UMA voz do aparelho (com o nome dela); sem Dora/Alex, até 3 do aparelho */
+  const comNome = v => nomeVoz(v) !== 'Voz do aparelho' ? 0 : 1;   /* a voz do botão: primeiro as que têm nome próprio */
+  const bts = (nat.length ? nat.concat(lista.filter(v => !nat.includes(v))) : lista.slice().sort((a, b) => comNome(a) - comNome(b))).slice(0, nat.length || !LOCAL_OK ? 3 : 1);
+  const bkk = LOCAL_OK ? ['Alex', 'Dora'].map(n => '<button type="button" data-nome="aparelho:' + n + '" title="Voz ' + n + ', gerada no próprio aparelho (baixa uma vez)">' + n + '</button>').join('') : '';
+  $('vozes').innerHTML = NUVEM ? NV.map(n => '<button type="button" data-nome="nuvem:' + n + '">' + n + '</button>').join('') + bkk :
+    (bkk + bts.map(v => '<button type="button" data-nome="' + esc(v.name) + '" title="' + esc(v.name) + '">' + esc(NM.get(v)) + '</button>').join('')) ||
     '<span class="dica" style="grid-column:1/-1;margin:0">Este aparelho não tem vozes instaladas.</span>';
   const salva = get('voz');
   const def = NUVEM ? 'nuvem:Francisca' : ((bts[0] || lista[0] || {}).name || (LOCAL_OK ? 'aparelho:Dora' : ''));
@@ -240,16 +266,16 @@ function trocouVoz(){
   if(tocando){ reiniciar(); return; }
   calar();
   /* parado: fala uma amostra curta para a pessoa ouvir a voz escolhida */
-  if(ehNuvem()){ audioDe(nomeNuvem(), 'Voz ' + nomeNuvem() + '.').then(u => { AU.src = u; AU.playbackRate = vel; AU.play().catch(() => {}); }).catch(e => estado('Vozes Total Civil: ' + e.message)); estado('Voz escolhida: ' + nomeNuvem() + '.'); return; }
-  if(synth){ synth.cancel(); tok++; const v = vozAtual(); const u = new SpeechSynthesisUtterance('Voz ' + (v ? curto(v.name).split(' ')[0] : '') + '.'); if(v){ u.voice = v; u.lang = v.lang; } u.rate = vel; synth.speak(u); }
-  estado('Voz escolhida: ' + curto($('voz').value) + '.');
+  if(ehNuvem()){ (pa => pa.then(u => { AU._spd = pa.spd || 1; AU.src = u; AU.playbackRate = vel / AU._spd; AU.play().catch(() => {}); }))(audioDe(nomeNuvem(), 'Voz ' + nomeNuvem() + '.')).catch(e => estado('Vozes Total Civil: ' + e.message)); estado('Voz escolhida: ' + nomeNuvem() + '.'); return; }
+  if(synth){ synth.cancel(); tok++; const v = vozAtual(); const u = new SpeechSynthesisUtterance('Voz ' + (v ? nomeVoz(v) : '') + '.'); if(v){ u.voice = v; u.lang = v.lang; } u.rate = vel; synth.speak(u); }
+  estado('Voz escolhida: ' + (ehNuvem() ? nomeNuvem() : (vozAtual() ? nomeVoz(vozAtual()) : curto($('voz').value))) + '.');
 }
 
 /* ---------- velocidade ---------- */
 function marcarVel(){ document.querySelectorAll('#vel button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.r === vel)); }
 $('vel').onclick = e => {
   const b = e.target.closest('button'); if(!b) return;
-  vel = +b.dataset.r; put('vel', vel); marcarVel(); AU.defaultPlaybackRate = vel; AU.playbackRate = vel; if(tocando && !ehNuvem()) reiniciar();
+  vel = +b.dataset.r; put('vel', vel); marcarVel(); AU.defaultPlaybackRate = vel / (AU._spd || 1); AU.playbackRate = vel / (AU._spd || 1); if(tocando && !ehNuvem()) reiniciar();
 };
 
 /* ---------- texto -> parágrafos e frases ---------- */
@@ -321,7 +347,7 @@ function ouvirDe(i){
     u.onend = () => { if(meu !== tok) return; idx++; if(!faixa) put('pos_' + chave, idx); acender(true); setTimeout(passo, 120); };
     u.onerror = e => { if(meu !== tok || e.error === 'interrupted' || e.error === 'canceled') return; idx++; setTimeout(passo, 50); };
     acender(true);
-    estado((faixa ? 'Lendo o trecho marcado · ' : 'Lendo · ') + Math.round(100 * idx / frases.length) + '% · ' + String(vel).replace('.', ',') + 'x · ' + (v ? curto(v.name) : 'voz padrão'));
+    estado((faixa ? 'Lendo o trecho marcado · ' : 'Lendo · ') + Math.round(100 * idx / frases.length) + '% · ' + String(vel).replace('.', ',') + 'x · ' + (v ? nomeVoz(v) : 'voz padrão'));
     synth.speak(u);
   };
   passo();
@@ -345,11 +371,15 @@ async function pedirAudio(voz, texto, tent){
   if(!r.ok){ let j = {}; try{ j = await r.json(); }catch(e){} throw new Error(j.erro || ('erro ' + r.status)); }
   return URL.createObjectURL(await r.blob());
 }
+/* PATCH LV-07: Dora/Alex geram a fala JÁ na velocidade (até 2x; acima disso o resto vai no playbackRate): menos áudio para gerar = menos pausas */
+const spdLocal = () => Math.min(2, Math.max(1, vel));
 function audioDe(voz, texto){
-  const k = voz + '|' + texto;
+  const loc = KV.includes(voz), sp = loc ? spdLocal() : 1;
+  const k = voz + '|' + (loc ? sp + '|' : '') + texto;
   if(!CACHE.has(k)){
     if(CACHE.size > 60){ const k0 = CACHE.keys().next().value; CACHE.get(k0).then(u => URL.revokeObjectURL(u)).catch(() => {}); CACHE.delete(k0); }
-    const p = KV.includes(voz) ? falarLocal(voz, texto) : pedirAudio(voz, texto);
+    const p = loc ? falarLocal(voz, texto, sp) : pedirAudio(voz, texto);
+    p.spd = sp;
     p.then(() => { p.pronto = true; }, () => CACHE.delete(k)); CACHE.set(k, p);
   }
   return CACHE.get(k);
@@ -380,9 +410,9 @@ function iniciarLocal(){
   wkPronto.catch(() => { wkPronto = null; });
   return wkPronto;
 }
-async function falarLocal(voz, texto){
+async function falarLocal(voz, texto, spd){
   await iniciarLocal();
-  return new Promise((ok, falha) => { const id = ++wkId; wkPend.set(id, [ok, falha]); worker().postMessage({t: 'falar', id: id, voz: voz, texto: texto}); });
+  return new Promise((ok, falha) => { const id = ++wkId; wkPend.set(id, [ok, falha]); worker().postMessage({t: 'falar', id: id, voz: voz, texto: texto, spd: spd || 1}); });
 }
 function grupo(a, fim, loc, primeiro){   /* nuvem: 1 a 8 frases, até ~700 letras (poucos pedidos ao serviço); aparelho: grupos curtos, o 1º com 1 frase para começar logo */
   let b = a, n = frases[a].length;
@@ -406,10 +436,10 @@ function ouvirNuvem(i){
     }
     const g = grupo(a, fim, loc, primeiro); primeiro = false;
     idx = g[0]; acender(true);
-    const k = voz + '|' + textoG(g);
+    const k = voz + '|' + (loc ? spdLocal() + '|' : '') + textoG(g);
     if(!CACHE.has(k) || !CACHE.get(k).pronto) estado((loc ? 'Gerando a voz ' : 'Preparando a voz ') + voz + '…');
-    let url;
-    try{ url = await audioDe(voz, textoG(g)); }
+    let url, spdG = 1;
+    try{ const pa = audioDe(voz, textoG(g)); spdG = pa.spd || 1; url = await pa; }
     catch(e){
       if(meu !== tok) return;
       tocando = false; botaoOuvir();
@@ -421,12 +451,12 @@ function ouvirNuvem(i){
       return;
     }
     if(meu !== tok || !tocando) return;
-    /* já pede o(s) próximo(s): no aparelho, 2 grupos adiante para a voz não parar */
+    /* já pede o(s) próximo(s): no aparelho, 4 grupos adiante para a voz não parar */
     let nx = g[1] + 1;
-    for(let q = 0; q < (loc ? 2 : 1) && nx <= fim; q++){ const g2 = grupo(nx, fim, loc, false); audioDe(voz, textoG(g2)).catch(() => {}); nx = g2[1] + 1; }
+    for(let q = 0; q < (loc ? 4 : 1) && nx <= fim; q++){ const g2 = grupo(nx, fim, loc, false); audioDe(voz, textoG(g2)).catch(() => {}); nx = g2[1] + 1; }
     const lim = []; let tot = 0;
     for(let k2 = g[0]; k2 <= g[1]; k2++){ tot += frases[k2].length + 1; lim.push(tot); }
-    AU.src = url; AU.defaultPlaybackRate = vel; AU.playbackRate = vel;
+    AU._spd = spdG; AU.src = url; AU.defaultPlaybackRate = vel / spdG; AU.playbackRate = vel / spdG;
     AU.ontimeupdate = () => {
       if(meu !== tok || !AU.duration) return;
       const c = AU.currentTime / AU.duration * tot; let k2 = 0;
