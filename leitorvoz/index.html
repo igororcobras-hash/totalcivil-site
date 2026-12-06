@@ -65,6 +65,10 @@ select{width:100%;min-height:42px;border-radius:9px;border:1px solid var(--linha
 .s{border-radius:4px;cursor:pointer;transition:background .2s}
 .s:hover{background:#f6efe4}
 .s.on{background:var(--luz);box-shadow:0 0 0 2px var(--luz)}
+.pag{display:flex;align-items:center;gap:12px;margin:2em 0 1.2em;color:var(--mute);font:600 13px/1 system-ui,sans-serif;letter-spacing:.04em;text-transform:uppercase}
+.pag::before,.pag::after{content:'';flex:1;border-top:2px dashed var(--mute);opacity:.45}
+#pg-ind{position:fixed;right:14px;top:14px;z-index:30;background:#1f2937;color:#fff;font:600 13px/1 system-ui,sans-serif;padding:7px 11px;border-radius:999px;opacity:.88;pointer-events:none}
+body.leitura #pg-ind{top:auto;bottom:12px;right:14px}
 .s.sel{background:#dfe9f7}
 .vazio{color:var(--mute);font:16px/1.5 system-ui,sans-serif}
 #colar{display:none;margin-top:10px}
@@ -186,6 +190,8 @@ body.leitura.barra-oculta #tela-atalho{cursor:pointer}
       <button class="bt" type="button" id="b-parar" title="Parar e voltar ao começo" aria-label="Parar">⏹</button>
     </div>
     <select id="caps" class="cap" aria-label="Ir para o capítulo" hidden></select>
+    <select id="pgs" class="cap" aria-label="Ir para a página" hidden></select>
+    <span id="pg-ind" hidden></span>
     <div class="prog"><i id="pb"></i></div>
     <div id="st">Pronto.</div>
     <div id="kk-inst" hidden aria-live="polite"><b id="kk-tit">Instalando as vozes Dora e Alex</b><div class="bar"><i id="kk-bar"></i></div><span id="kk-txt"></span><small id="kk-nota">Pode clicar em outras coisas ou minimizar o navegador: a instalação continua. Se a página fechar, ela continua de onde parou quando você abrir o Leitor de novo.</small><div class="bts"><button type="button" id="kk-agora" hidden>Tentar agora</button><button type="button" id="kk-parar">Parar instalação</button></div></div>
@@ -223,6 +229,7 @@ const put = (k, v) => { try{ localStorage.setItem('tc_lv_' + k, v); }catch(e){} 
 
 const EXEMPLO = 'Leitor em Voz Alta\n\nAbra um livro em PDF ou Word no botão "Abrir PDF ou Word", no alto da página. O texto aparece aqui e é lido frase por frase, com a frase da vez acesa em laranja.\n\nPara ouvir só uma parte, marque o trecho com o mouse, ou com o dedo no celular, e toque em Ouvir. Para começar de outro lugar, clique na frase.\n\nAs vozes Francisca, Antonio e Thalita são as mesmas dos vídeos do Total Civil. As vozes Dora e Alex são geradas no próprio aparelho e funcionam em qualquer navegador. Escolha a velocidade de uma vez e meia até três vezes nos botões ao lado.';
 
+let pgDe = [], pgLista = [], pgTotal = 0;
 let vozes = [], frases = [], idx = 0, tocando = false, tok = 0, chave = 'exemplo', faixa = null, vel = +(get('vel') || 1);
 /* PATCH LV-03: vozes Francisca, Antonio e Thalita em TODO navegador e no celular, pelo serviço oficial do Azure
    (Cloudflare Worker workers/vozes, rotina "Publicar vozes do Leitor"). Sem o serviço, ficam as vozes do aparelho. */
@@ -342,20 +349,25 @@ function ehTitulo(p){
 function mostrar(texto){
   parar(true);
   const pars = texto.replace(/\r/g, '').split(/\n\s*\n/).map(p => p.replace(/\s*\n\s*/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
-  frases = []; const caps = []; let html = '';
+  frases = []; pgDe = []; pgLista = []; const caps = []; let html = '', pgAtual = 0;
   pars.forEach(p => {
+    const mp = /^\[\[PAG (\d+)\/(\d+)\]\]$/.exec(p);
+    if(mp){ pgAtual = +mp[1]; pgTotal = +mp[2]; pgLista.push({n: pgAtual, i: frases.length}); html += '<div class="pag" data-p="' + pgAtual + '">Página ' + pgAtual + ' de ' + pgTotal + '</div>'; return; }
     const tit = ehTitulo(p);
     if(tit) caps.push({nome: p, i: frases.length});
-    const ss = dividir(p).map(s => { const i = frases.length; frases.push(s); return '<span class="s" data-i="' + i + '">' + esc(s) + '</span>'; }).join(' ');
+    const ss = dividir(p).map(s => { const i = frases.length; frases.push(s); pgDe.push(pgAtual); return '<span class="s" data-i="' + i + '">' + esc(s) + '</span>'; }).join(' ');
     html += '<p' + (tit ? ' class="tit"' : '') + '>' + ss + '</p>';
   });
   $('pagina').innerHTML = html || '<p class="vazio">Não encontrei texto neste arquivo. Se o PDF for escaneado (foto das páginas), ele não tem texto para ler: use o Leitor de Texto (OCR) do Total Civil antes.</p>';
   $('caps').hidden = caps.length < 2;
+  $('pgs').hidden = pgLista.length < 2;
+  $('pgs').innerHTML = '<option value="">Ir para a página…</option>' + pgLista.map(c => '<option value="' + c.i + '">Página ' + c.n + '</option>').join('');
   $('caps').innerHTML = '<option value="">Ir para o capítulo…</option>' + caps.map(c => '<option value="' + c.i + '">' + esc(c.nome.slice(0, 60)) + '</option>').join('');
   idx = Math.min(+(get('pos_' + chave) || 0), Math.max(frases.length - 1, 0));
   acender(true);
   estado(frases.length ? frases.length + ' frases. ' + (idx ? 'Continua de onde parou.' : 'Toque em Ouvir.') : 'Sem texto.');
 }
+$('pgs').onchange = () => { const v = $('pgs').value; if(v === '') return; faixa = null; idx = +v; acender(true); if(tocando) ouvirDe(idx); $('pgs').value = ''; };
 $('caps').onchange = () => { const v = $('caps').value; if(v === '') return; faixa = null; ouvirDe(+v); $('caps').value = ''; };
 
 /* ---------- leitura ---------- */
@@ -369,6 +381,7 @@ function acender(rolar){
     const limite = painel ? painel.getBoundingClientRect().top : innerHeight - 90;
     if(r.top < 70 || r.bottom > limite) window.scrollTo({top: scrollY + r.top - alvo, behavior: 'smooth'});
   } }
+  const ind = $('pg-ind'); if(ind){ const pg = pgDe[idx]; if(pg && pgLista.length > 1){ ind.hidden = false; ind.textContent = 'Página ' + pg + ' de ' + pgTotal; } else ind.hidden = true; }
   $('pb').style.width = frases.length ? (100 * idx / frases.length) + '%' : '0';
 }
 function botaoOuvir(){ $('b-ouvir').textContent = $('bl-ouvir').textContent = tocando ? '❚❚ Pausar' : '▶ Ouvir'; if(!tocando && typeof mostrarBarra === 'function') mostrarBarra(); }
@@ -738,7 +751,8 @@ async function lerPdf(buf){
   const cont = {}; paginas.forEach(ls => new Set(ls.map(l => l.t.replace(/\d+/g, '#'))).forEach(t => { cont[t] = (cont[t] || 0) + 1; }));
   const lim = Math.max(3, paginas.length * 0.3);
   const out = [];
-  paginas.forEach(ls => {
+  paginas.forEach((ls, pi) => {
+    out.push('[[PAG ' + (pi + 1) + '/' + paginas.length + ']]');
     const boas = ls.filter(l => !/^\d{1,4}$/.test(l.t) && !(cont[l.t.replace(/\d+/g, '#')] > lim && l.t.length < 70));
     const gaps = []; for(let i = 1; i < boas.length; i++) gaps.push(Math.abs(boas[i - 1].y - boas[i].y));
     const med = gaps.length ? gaps.slice().sort((a, b) => a - b)[Math.floor(gaps.length / 2)] : 14;
@@ -757,7 +771,14 @@ async function lerPdf(buf){
   });
   /* junta parágrafo cortado pela troca de página (termina sem pontuação e o seguinte começa em minúscula) */
   const j = [];
-  out.forEach(p => { if(j.length && !/[.!?…:"”»)]$/.test(j[j.length - 1]) && /^[a-zà-ú]/.test(p)) j[j.length - 1] += ' ' + p; else j.push(p); });
+  const ehMarca = t => /^\[\[PAG \d+\/\d+\]\]$/.test(t);
+  let marcaPend = null;
+  out.forEach(p => {
+    if(ehMarca(p)){ marcaPend = p; return; }
+    let k = j.length - 1; while(k >= 0 && ehMarca(j[k])) k--;
+    if(k >= 0 && !/[.!?…:"”»)]$/.test(j[k]) && /^[a-zà-ú]/.test(p)){ j[k] += ' ' + p; if(marcaPend){ j.splice(k + 1, 0, marcaPend); marcaPend = null; } }
+    else { if(marcaPend){ j.push(marcaPend); marcaPend = null; } j.push(p); }
+  });
   return j.join('\n\n');
 }
 async function abrir(f){
