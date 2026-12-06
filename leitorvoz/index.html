@@ -612,10 +612,20 @@ function ouvirNuvem(i){
     idx = g[0]; acender(true);
     const k = voz + '|' + (loc ? spdLocal() + '|' : '') + textoG(g);
     if(!CACHE.has(k) || !CACHE.get(k).pronto) estado((loc ? 'Gerando a voz ' : 'Preparando a voz ') + voz + '…');
-    let url, spdG = 1;
-    try{ const pa = audioDe(voz, textoG(g)); spdG = pa.spd || 1; url = await pa; }
+    let url, spdG = 1; const t0g = Date.now();
+    try{
+      const pa = audioDe(voz, textoG(g)); spdG = pa.spd || 1;
+      if(loc){
+        const lim = (CACHE.get(k) && CACHE.get(k).pronto) ? 1 : (semVozPronta ? 180000 : 90000); semVozPronta = false;
+        if(!CACHE.get(k).pronto) estado('Carregando a voz ' + voz + ' neste aparelho (a primeira vez pode levar 1 a 2 minutos)…');
+        let rel;
+        url = await Promise.race([pa, new Promise((_, nao) => { rel = setTimeout(() => nao(new Error('a voz demorou demais para ficar pronta (pouca memória no aparelho?).')), lim); })]);
+        clearTimeout(rel);
+      } else url = await pa;
+    }
     catch(e){
       if(meu !== tok) return;
+      if(loc && /demorou demais/.test(e.message)){ try{ if(WK) WK.terminate(); }catch(x){} WK = null; wkPend.clear(); CACHE.clear(); }
       tocando = false; botaoOuvir();
       const dv = vozes.find(v => /^pt/i.test(v.lang)) || vozes[0];
       const quem = loc ? 'Voz ' + voz : 'Vozes Francisca, Antonio e Thalita';
@@ -625,6 +635,10 @@ function ouvirNuvem(i){
       return;
     }
     if(meu !== tok || !tocando) return;
+    if(loc){   /* PATCH LV-11: mede se este aparelho gera a voz mais rápido que a fala; se não, avisa em vez de parecer travado */
+      const seg = (Date.now() - t0g) / 1000, tmp = new Audio(url);
+      tmp.onloadedmetadata = () => { const d = tmp.duration; if(d > 0.5 && seg > 1){ const r = seg / d; if(r > 1.1 && meu === tok){ put('kk_lento', r.toFixed(1)); $('aviso-voz').hidden = false; $('aviso-voz').innerHTML = 'Este aparelho gera a voz ' + voz + ' <b>' + r.toFixed(1).replace('.', ',') + '× mais devagar</b> que a fala: vai haver pausas entre os trechos. Para ler sem pausas use a voz <b>Português</b> (ou o computador).'; } } };
+    }
     /* já pede o(s) próximo(s): no aparelho, 4 grupos adiante para a voz não parar */
     let nx = g[1] + 1;
     for(let q = 0; q < (loc ? 4 : 1) && nx <= fim; q++){ const g2 = grupo(nx, fim, loc, false); audioDe(voz, textoG(g2)).catch(() => {}); nx = g2[1] + 1; }
@@ -658,7 +672,18 @@ function frasesMarcadas(){
 let ultimaSelecao = null;   /* no celular a seleção some ao tocar no botão: guarda a última */
 document.addEventListener('selectionchange', () => { const f = frasesMarcadas(); if(f) ultimaSelecao = {f: f, t: Date.now()}; });
 
+/* PATCH LV-11: destrava o áudio no toque (Android/Chrome pode bloquear o som que começa depois de uma espera longa) */
+let auLivre = false, semVozPronta = true;
+function destravaAudio(){
+  if(auLivre) return; auLivre = true;
+  try{
+    const a = new Audio('data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=');
+    a.volume = 0; const r = a.play(); if(r && r.catch) r.catch(() => { auLivre = false; });
+    AU.muted = true; const r2 = AU.play(); if(r2 && r2.catch) r2.catch(() => {}); AU.pause(); AU.muted = false;
+  }catch(e){ auLivre = false; }
+}
 function ouvirClique(){
+  destravaAudio();
   let f = frasesMarcadas();
   if(!f && ultimaSelecao && Date.now() - ultimaSelecao.t < 4000) f = ultimaSelecao.f;
   ultimaSelecao = null;
