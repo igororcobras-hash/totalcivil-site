@@ -15,3 +15,20 @@ self.addEventListener('fetch', e => {
     return new Response(res.body, {status: res.status, statusText: res.statusText, headers: h});
   }).catch(() => fetch(r)));
 });
+
+/* PATCH LV-09: download das vozes Dora e Alex em segundo plano (Background Fetch do Chrome/Edge): continua com o navegador
+   minimizado ou com a tela do celular apagada (aparece como download na barra de notificações). Ao terminar, guarda os
+   arquivos na mesma caixa que o vozes-aparelho.js usa e avisa a página. */
+const CAIXA_KK = 'tc-lv-kokoro-v1';
+async function bgGuarda(e, ok){
+  const cx = await caches.open(CAIXA_KK); let n = 0;
+  for(const rec of await e.registration.matchAll()){
+    try{ const res = await rec.responseReady; if(res && res.ok){ await cx.put(rec.request.url, res); n++; } }catch(err){}
+  }
+  for(const c of await self.clients.matchAll({includeUncontrolled: true, type: 'window'})) c.postMessage({t: 'kk-bg', ok: ok, n: n});
+  return n;
+}
+self.addEventListener('backgroundfetchsuccess', e => e.waitUntil(bgGuarda(e, true).then(() => e.updateUI({title: 'Vozes Dora e Alex baixadas'}).catch(() => {}))));
+self.addEventListener('backgroundfetchfail', e => e.waitUntil(bgGuarda(e, false)));
+self.addEventListener('backgroundfetchabort', e => e.waitUntil(self.clients.matchAll({includeUncontrolled: true, type: 'window'}).then(cs => cs.forEach(c => c.postMessage({t: 'kk-bg', ok: false, n: 0})))));
+self.addEventListener('backgroundfetchclick', e => e.waitUntil(self.clients.openWindow('/leitorvoz/')));
