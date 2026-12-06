@@ -621,11 +621,11 @@ function ouvirNuvem(i){
       if(faixa){ estado('Fim do trecho marcado.'); limparFaixa(); } else { estado('Fim do texto.'); put('pos_' + chave, 0); }
       return;
     }
-    const g = grupo(a, fim, loc, primeiro); primeiro = false;
+    const g = grupo(a, fim, loc, primeiro), ehPrimeiro = primeiro; primeiro = false;
     idx = g[0]; acender(true);
     const k = voz + '|' + (loc ? spdLocal() + '|' : '') + textoG(g);
     if(!CACHE.has(k) || !CACHE.get(k).pronto) estado((loc ? 'Gerando a voz ' : 'Preparando a voz ') + voz + '…');
-    let url, spdG = 1; const t0g = Date.now();
+    let url, spdG = 1; const t0g = Date.now(), esperou = !(CACHE.get(k) && CACHE.get(k).pronto);
     try{
       const pa = audioDe(voz, textoG(g)); spdG = pa.spd || 1;
       if(loc){
@@ -653,8 +653,17 @@ function ouvirNuvem(i){
       tmp.onloadedmetadata = () => { const d = tmp.duration; if(d > 0.5 && seg > 1){ const r = seg / d; if(r > 1.1 && meu === tok){ put('kk_lento', r.toFixed(1)); $('aviso-voz').hidden = false; $('aviso-voz').innerHTML = 'Este aparelho gera a voz ' + voz + ' <b>' + r.toFixed(1).replace('.', ',') + '× mais devagar</b> que a fala: vai haver pausas entre os trechos. Para ler sem pausas use a voz <b>Português</b> (ou o computador).'; } } };
     }
     /* já pede o(s) próximo(s): no aparelho, 4 grupos adiante para a voz não parar */
-    let nx = g[1] + 1;
-    for(let q = 0; q < (loc ? 4 : 1) && nx <= fim; q++){ const g2 = grupo(nx, fim, loc, false); audioDe(voz, textoG(g2)).catch(() => {}); nx = g2[1] + 1; }
+    let nx = g[1] + 1; const prox = [];
+    for(let q = 0; q < (loc ? 6 : 1) && nx <= fim; q++){ const g2 = grupo(nx, fim, loc, false); prox.push(audioDe(voz, textoG(g2))); prox[prox.length - 1].catch(() => {}); nx = g2[1] + 1; }
+    /* PATCH LV-13: reserva de áudio. No começo (e sempre que o áudio acabou antes do próximo ficar pronto) guarda os próximos trechos na memória ANTES de tocar; os seguintes continuam sendo gerados enquanto toca, para uma queda não parar a leitura */
+    if(loc && (ehPrimeiro || esperou) && prox.length){
+      const alvo = prox.slice(0, 3); let rel2;
+      const cont = () => alvo.filter(x => x.pronto).length;
+      const iv = setInterval(() => { if(meu === tok && tocando) estado('Guardando áudio na memória para não parar… ' + cont() + ' de ' + alvo.length + ' trechos prontos'); }, 700);
+      await Promise.race([Promise.all(alvo.map(x => x.catch(() => 0))), new Promise(r => { rel2 = setTimeout(r, 60000); })]);
+      clearTimeout(rel2); clearInterval(iv);
+      if(meu !== tok || !tocando) return;
+    }
     const lim = []; let tot = 0;
     for(let k2 = g[0]; k2 <= g[1]; k2++){ tot += frases[k2].length + 1; lim.push(tot); }
     AU._spd = spdG; AU.src = url; AU.defaultPlaybackRate = vel / spdG; AU.playbackRate = vel / spdG;
