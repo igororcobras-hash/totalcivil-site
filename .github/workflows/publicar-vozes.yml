@@ -1,0 +1,60 @@
+name: Publicar vozes do Leitor (Francisca, Antonio, Thalita)
+
+# Cloudflare Workers (plano gratuito) + Azure AI Speech (plano gratuito F0: 500 mil caracteres/mês).
+# Só roda à mão: Actions › "Publicar vozes do Leitor" › Run workflow.
+# Segredos no GitHub: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, AZURE_SPEECH_KEY e AZURE_SPEECH_REGION.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  vozes:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Conferir segredos
+        env:
+          K: ${{ secrets.AZURE_SPEECH_KEY }}
+          R: ${{ secrets.AZURE_SPEECH_REGION }}
+        run: |
+          for v in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do [ -n "${!v}" ] || { echo "Falta o segredo $v no GitHub."; exit 1; }; done
+          [ -n "$K" ] || { echo "Falta o segredo AZURE_SPEECH_KEY no GitHub."; exit 1; }
+          [ -n "$R" ] || { echo "Falta o segredo AZURE_SPEECH_REGION no GitHub (ex.: brazilsouth)."; exit 1; }
+      - name: Publicar o Worker
+        working-directory: workers/vozes
+        run: |
+          npm i -g wrangler@4 >/dev/null
+          wrangler deploy 2>&1 | tee ../../deploy.log
+      - name: Guardar a chave do Azure no Cloudflare
+        working-directory: workers/vozes
+        env:
+          K: ${{ secrets.AZURE_SPEECH_KEY }}
+          R: ${{ secrets.AZURE_SPEECH_REGION }}
+        run: |
+          printf '%s' "$K" | wrangler secret put AZURE_SPEECH_KEY
+          printf '%s' "$R" | wrangler secret put AZURE_SPEECH_REGION
+      - name: Ligar o endereço no Leitor e publicar o site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          URL=$(grep -o 'https://[a-z0-9.-]*workers\.dev' deploy.log | head -1)
+          [ -n "$URL" ] || { echo "Endereço do Worker não encontrado"; exit 1; }
+          echo "Endereço: $URL"
+          sleep 5; curl -s -X POST -H 'Content-Type: application/json' -d '{"ping":true}' "$URL"; echo
+          sed -i "s#const VOZ_URL = .*#const VOZ_URL = window.TC_VOZ_URL || '$URL';#" leitorvoz/index.html
+          if ! git diff --quiet leitorvoz/index.html; then
+            git config user.name "github-actions"; git config user.email "github-actions@users.noreply.github.com"
+            git add leitorvoz/index.html && git commit -m "Leitor em Voz Alta: endereço das vozes" && git push
+            gh workflow run publicar-site.yml --ref main
+          fi
