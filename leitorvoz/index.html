@@ -91,11 +91,8 @@ select{width:100%;min-height:42px;border-radius:9px;border:1px solid var(--linha
   <aside class="painel" aria-label="Controles de leitura">
     <h2 class="so-pc">Voz</h2>
     <div class="vozes" id="vozes">
-      <button type="button" data-v="Francisca">Francisca</button>
-      <button type="button" data-v="Antonio">Antonio</button>
-      <button type="button" data-v="Thalita">Thalita</button>
     </div>
-    <select id="voz" aria-label="Todas as vozes do aparelho" class="so-pc"></select>
+    <select id="voz" aria-label="Todas as vozes do aparelho"></select>
 
     <h2>Velocidade</h2>
     <div class="vel" id="vel">
@@ -117,7 +114,7 @@ select{width:100%;min-height:42px;border-radius:9px;border:1px solid var(--linha
     <div class="prog"><i id="pb"></i></div>
     <div id="st">Pronto.</div>
     <p class="dica so-pc"><b>Marque um trecho</b> com o mouse e toque em <b>▶ Ouvir</b> para ouvir só ele. Clique numa frase para ler a partir dela. Atalho: barra de espaço = ouvir/pausar.</p>
-    <div class="aviso so-pc" id="aviso-voz" hidden></div>
+    <div class="aviso" id="aviso-voz" hidden></div>
     <div id="colar"><textarea id="txt-colar" placeholder="Cole aqui o texto e toque em Usar este texto"></textarea>
       <button class="bt lar" type="button" id="b-usar" style="margin-top:6px;width:100%">Usar este texto</button></div>
   </aside>
@@ -142,35 +139,46 @@ const EXEMPLO = 'Leitor em Voz Alta\n\nAbra um livro em PDF ou Word no botão "A
 let vozes = [], frases = [], idx = 0, tocando = false, tok = 0, chave = 'exemplo', faixa = null, vel = +(get('vel') || 1);
 
 /* ---------- vozes ---------- */
+function curto(n){ if(/^Google/i.test(n)) return 'Google'; return n.replace(/^Microsoft |^Google /, '').replace(/\s*-\s*Portuguese.*$|\s*\(Natural\)|\s*Online|\s*Multilingual/gi, '').replace(/\s+portugu[êe]s.*$/i, ' (Google)').trim() || n; }
 function carregarVozes(){
   if(!synth) return;
   vozes = synth.getVoices();
   const pt = vozes.filter(v => /^pt/i.test(v.lang));
   const lista = pt.length ? pt : vozes;
-  const nota = v => (/natural|online|neural/i.test(v.name) ? 10 : 0) + (/pt-BR/i.test(v.lang) ? 5 : 0);
+  const nota = v => (/natural|online|neural/i.test(v.name) ? 10 : 0) + (/pt-BR/i.test(v.lang) ? 5 : 0) + (/Francisca|Antonio|Thalita/i.test(v.name) ? 20 : 0);
   lista.sort((a, b) => nota(b) - nota(a));
-  $('voz').innerHTML = lista.map(v => '<option value="' + esc(v.name) + '">' + esc(v.name.replace(/^Microsoft /, '').replace(/ - Portuguese \(Brazil\)/, '')) + ' (' + esc(v.lang) + ')</option>').join('') || '<option value="">Nenhuma voz encontrada</option>';
-  document.querySelectorAll('#vozes button').forEach(b => { b.disabled = !lista.some(v => new RegExp(b.dataset.v, 'i').test(v.name)); });
+  $('voz').innerHTML = lista.map(v => '<option value="' + esc(v.name) + '">' + esc(curto(v.name)) + ' (' + esc(v.lang) + ')</option>').join('') || '<option value="">Nenhuma voz encontrada</option>';
+  /* PATCH LV-02: botões com as vozes que ESTE aparelho tem (antes eram fixos Francisca/Antonio/Thalita e ficavam
+     desligados no Chrome e no celular, onde essas vozes não existem: tocar neles não fazia nada) */
+  const nat = ['Francisca', 'Antonio', 'Thalita'].map(n => lista.find(v => new RegExp(n, 'i').test(v.name))).filter(Boolean);
+  const bts = (nat.length ? nat.concat(lista.filter(v => !nat.includes(v))) : lista).slice(0, 3);
+  $('vozes').innerHTML = bts.map(v => '<button type="button" data-nome="' + esc(v.name) + '">' + esc(curto(v.name).split(' ')[0]) + '</button>').join('') ||
+    '<span class="dica" style="grid-column:1/-1;margin:0">Este aparelho não tem vozes instaladas.</span>';
   const salva = get('voz');
-  const def = (lista.find(v => /Francisca/i.test(v.name)) || lista[0] || {}).name || '';
+  const def = (bts[0] || lista[0] || {}).name || '';
   $('voz').value = lista.some(v => v.name === salva) ? salva : def;
   marcarVoz();
-  const temNatural = lista.some(v => /Francisca|Antonio|Thalita/i.test(v.name));
+  const temNatural = nat.length > 0;
   $('aviso-voz').hidden = temNatural || !vozes.length;
-  $('aviso-voz').innerHTML = 'As vozes Francisca, Antonio e Thalita aparecem no navegador <b>Microsoft Edge</b> (com internet). Neste navegador use a voz da lista acima.';
+  $('aviso-voz').innerHTML = 'Francisca, Antonio e Thalita só existem no navegador <b>Microsoft Edge</b> (computador, com internet). Aqui aparecem as vozes deste aparelho' + (lista.length < 2 ? ' (só ' + lista.length + ')' : '') + '. No celular Android a voz é a do aparelho: troque em Configurações › Idioma › Saída de texto para fala.';
 }
 function vozAtual(){ return vozes.find(v => v.name === $('voz').value) || null; }
 function marcarVoz(){
   const n = $('voz').value || '';
-  document.querySelectorAll('#vozes button').forEach(b => b.setAttribute('aria-pressed', new RegExp(b.dataset.v, 'i').test(n)));
+  document.querySelectorAll('#vozes button').forEach(b => b.setAttribute('aria-pressed', b.dataset.nome === n));
 }
 $('vozes').onclick = e => {
-  const b = e.target.closest('button'); if(!b || b.disabled) return;
-  const v = vozes.find(x => /^pt/i.test(x.lang) && new RegExp(b.dataset.v, 'i').test(x.name)) || vozes.find(x => new RegExp(b.dataset.v, 'i').test(x.name));
-  if(v){ $('voz').value = v.name; trocouVoz(); }
+  const b = e.target.closest('button'); if(!b) return;
+  $('voz').value = b.dataset.nome; trocouVoz();
 };
 $('voz').onchange = trocouVoz;
-function trocouVoz(){ put('voz', $('voz').value); marcarVoz(); if(tocando) reiniciar(); }
+function trocouVoz(){
+  put('voz', $('voz').value); marcarVoz();
+  if(tocando){ reiniciar(); return; }
+  /* parado: fala uma amostra curta para a pessoa ouvir a voz escolhida */
+  if(synth){ synth.cancel(); tok++; const v = vozAtual(); const u = new SpeechSynthesisUtterance('Voz ' + (v ? curto(v.name).split(' ')[0] : '') + '.'); if(v){ u.voice = v; u.lang = v.lang; } u.rate = vel; synth.speak(u); }
+  estado('Voz escolhida: ' + curto($('voz').value) + '.');
+}
 
 /* ---------- velocidade ---------- */
 function marcarVel(){ document.querySelectorAll('#vel button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.r === vel)); }
@@ -242,7 +250,7 @@ function ouvirDe(i){
     u.onend = () => { if(meu !== tok) return; idx++; if(!faixa) put('pos_' + chave, idx); acender(true); setTimeout(passo, 120); };
     u.onerror = e => { if(meu !== tok || e.error === 'interrupted' || e.error === 'canceled') return; idx++; setTimeout(passo, 50); };
     acender(true);
-    estado((faixa ? 'Lendo o trecho marcado · ' : 'Lendo · ') + Math.round(100 * idx / frases.length) + '% · ' + String(vel).replace('.', ',') + 'x');
+    estado((faixa ? 'Lendo o trecho marcado · ' : 'Lendo · ') + Math.round(100 * idx / frases.length) + '% · ' + String(vel).replace('.', ',') + 'x · ' + (v ? curto(v.name) : 'voz padrão'));
     synth.speak(u);
   };
   passo();
