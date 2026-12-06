@@ -70,6 +70,23 @@ select{width:100%;min-height:42px;border-radius:9px;border:1px solid var(--linha
   .painel .so-pc{display:none}
   .pagina{font-size:18px}
 }
+/* PATCH LV-04: modo tela cheia (leitura): só o texto, grande, e uma barra pequena que some sozinha */
+#b-tela{font-weight:700}
+#barra-leitura{display:none}
+body.leitura{background:var(--papel)}
+body.leitura .topo,body.leitura .painel{display:none!important}
+body.leitura .corpo{grid-template-columns:minmax(0,1fr);padding:4vh max(4vw,14px) 120px;max-width:none}
+body.leitura .pagina{border:0;max-width:820px;font-size:var(--fonte,24px);line-height:1.8;padding:0}
+body.leitura .pagina p.tit{font-size:1.15em}
+body.leitura #barra-leitura{display:flex;position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:40;gap:6px;align-items:center;
+  background:rgba(19,41,75,.94);color:#fff;border-radius:999px;padding:6px 8px;box-shadow:0 6px 24px rgba(0,0,0,.25);transition:opacity .35s;max-width:calc(100vw - 16px);flex-wrap:nowrap;overflow-x:auto}
+body.leitura.barra-oculta #barra-leitura{opacity:0;pointer-events:none}
+body.leitura.barra-oculta{cursor:none}
+#barra-leitura button{min-width:44px;min-height:44px;border:0;border-radius:999px;background:transparent;color:#fff;font:700 16px system-ui,sans-serif;cursor:pointer;padding:0 10px;white-space:nowrap}
+#barra-leitura button:hover{background:rgba(255,255,255,.12)}
+#barra-leitura #bl-ouvir{background:var(--lar);color:#24140a;min-width:110px}
+#barra-leitura .sep{width:1px;align-self:stretch;background:rgba(255,255,255,.25);margin:6px 2px}
+@media (max-width:820px){ body.leitura .pagina{font-size:var(--fonte,21px)} #barra-leitura button{padding:0 6px;min-width:40px} #barra-leitura #bl-ouvir{min-width:84px} }
 </style>
 </head>
 <body>
@@ -82,6 +99,7 @@ select{width:100%;min-height:42px;border-radius:9px;border:1px solid var(--linha
     <span id="nome-arq">Exemplo carregado</span>
     <label class="bt lar" for="arq">📂 Abrir PDF ou Word</label>
     <input id="arq" type="file" accept=".pdf,.docx,.txt,.md" hidden>
+    <button class="bt lar" type="button" id="b-tela" title="Tela cheia: só o texto, para acompanhar a voz">⛶ Tela cheia</button>
     <button class="bt vid" type="button" id="b-colar">📋 Colar texto</button>
     <a class="bt vid" href="Leitor-Total-Civil-Windows.zip" download title="Programa para Windows: grava o livro em MP3">⬇ Versão Windows (MP3)</a>
   </div>
@@ -121,6 +139,17 @@ select{width:100%;min-height:42px;border-radius:9px;border:1px solid var(--linha
 
   <article class="pagina" id="pagina" aria-live="off"></article>
 </main>
+<div id="barra-leitura" role="toolbar" aria-label="Controles da leitura">
+  <button type="button" id="bl-ant" aria-label="Frase anterior">⏮</button>
+  <button type="button" id="bl-ouvir">▶ Ouvir</button>
+  <button type="button" id="bl-prox" aria-label="Próxima frase">⏭</button>
+  <span class="sep"></span>
+  <button type="button" id="bl-vel" title="Velocidade">1x</button>
+  <button type="button" id="bl-menos" aria-label="Letra menor">A−</button>
+  <button type="button" id="bl-mais" aria-label="Letra maior">A+</button>
+  <span class="sep"></span>
+  <button type="button" id="bl-sair" title="Sair da tela cheia (Esc)">✕ Sair</button>
+</div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
@@ -240,10 +269,15 @@ function estado(t){ $('st').textContent = t; }
 function acender(rolar){
   document.querySelectorAll('.s.on').forEach(e => e.classList.remove('on'));
   const el = document.querySelector('.s[data-i="' + idx + '"]');
-  if(el){ el.classList.add('on'); if(rolar) el.scrollIntoView({block: 'center', behavior: 'smooth'}); }
+  if(el){ el.classList.add('on'); if(rolar){
+    const r = el.getBoundingClientRect(), alvo = innerHeight * (document.body.classList.contains('leitura') ? 0.4 : 0.3);
+    const painel = document.body.classList.contains('leitura') ? null : (innerWidth <= 820 ? document.querySelector('.painel') : null);
+    const limite = painel ? painel.getBoundingClientRect().top : innerHeight - 90;
+    if(r.top < 70 || r.bottom > limite) window.scrollTo({top: scrollY + r.top - alvo, behavior: 'smooth'});
+  } }
   $('pb').style.width = frases.length ? (100 * idx / frases.length) + '%' : '0';
 }
-function botaoOuvir(){ $('b-ouvir').textContent = tocando ? '❚❚ Pausar' : '▶ Ouvir'; }
+function botaoOuvir(){ $('b-ouvir').textContent = $('bl-ouvir').textContent = tocando ? '❚❚ Pausar' : '▶ Ouvir'; if(!tocando && typeof mostrarBarra === 'function') mostrarBarra(); }
 function ouvirDe(i){
   if(ehNuvem()) return ouvirNuvem(i);
   if(!synth){ estado('Este navegador não lê em voz alta. Use o Microsoft Edge ou o Chrome.'); return; }
@@ -457,6 +491,39 @@ async function abrir(f){
 $('arq').onchange = e => { const f = e.target.files[0]; if(f) abrir(f); e.target.value = ''; };
 document.addEventListener('dragover', e => e.preventDefault());
 document.addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if(f) abrir(f); });
+/* ---------- PATCH LV-04: tela cheia ---------- */
+let fonte = +(get('fonte') || 0), escondeT = null;
+function aplicarFonte(){ if(fonte) document.body.style.setProperty('--fonte', fonte + 'px'); else document.body.style.removeProperty('--fonte'); }
+function mostrarBarra(){
+  document.body.classList.remove('barra-oculta'); clearTimeout(escondeT);
+  if(tocando) escondeT = setTimeout(() => { if(document.body.classList.contains('leitura') && tocando) document.body.classList.add('barra-oculta'); }, 3000);
+}
+function velTexto(){ $('bl-vel').textContent = String(vel).replace('.', ',') + 'x'; }
+function entrarLeitura(){
+  document.body.classList.add('leitura'); aplicarFonte(); velTexto(); mostrarBarra();
+  const d = document.documentElement;
+  if(d.requestFullscreen && !document.fullscreenElement) d.requestFullscreen().catch(() => {});   /* iPhone: fica só o modo leitura */
+  setTimeout(() => acender(true), 300);
+}
+function sairLeitura(){
+  document.body.classList.remove('leitura', 'barra-oculta'); clearTimeout(escondeT);
+  if(document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+  setTimeout(() => acender(true), 300);
+}
+$('b-tela').onclick = entrarLeitura;
+$('bl-sair').onclick = sairLeitura;
+$('bl-ouvir').onclick = () => { ouvirClique(); mostrarBarra(); };
+$('bl-ant').onclick = () => { $('b-ant').click(); mostrarBarra(); };
+$('bl-prox').onclick = () => { $('b-prox').click(); mostrarBarra(); };
+$('bl-vel').onclick = () => {
+  const L = [1, 1.5, 2, 2.5, 3], b = document.querySelector('#vel button[data-r="' + L[(L.indexOf(vel) + 1) % L.length] + '"]');
+  if(b) b.click(); velTexto(); mostrarBarra();
+};
+$('bl-mais').onclick = () => { fonte = Math.min(44, (fonte || (innerWidth <= 820 ? 21 : 24)) + 2); put('fonte', fonte); aplicarFonte(); mostrarBarra(); acender(true); };
+$('bl-menos').onclick = () => { fonte = Math.max(14, (fonte || (innerWidth <= 820 ? 21 : 24)) - 2); put('fonte', fonte); aplicarFonte(); mostrarBarra(); acender(true); };
+['mousemove', 'touchstart', 'keydown'].forEach(ev => document.addEventListener(ev, e => { if(document.body.classList.contains('leitura')) mostrarBarra(); }, {passive: true}));
+document.addEventListener('fullscreenchange', () => { if(!document.fullscreenElement && document.body.classList.contains('leitura')) sairLeitura(); });
+document.addEventListener('keydown', e => { if(e.key === 'Escape' && document.body.classList.contains('leitura')) sairLeitura(); });
 $('b-colar').onclick = () => { const c = $('colar'); c.style.display = c.style.display === 'block' ? 'none' : 'block'; if(c.style.display === 'block') $('txt-colar').focus(); };
 $('b-usar').onclick = () => {
   const t = $('txt-colar').value.trim(); if(!t) return;
