@@ -87,11 +87,26 @@ body.leitura.barra-oculta{cursor:none}
 #barra-leitura #bl-ouvir{background:var(--lar);color:#24140a;min-width:110px}
 #barra-leitura .sep{width:1px;align-self:stretch;background:rgba(255,255,255,.25);margin:6px 2px}
 @media (max-width:820px){ body.leitura .pagina{font-size:var(--fonte,21px)} #barra-leitura button{padding:0 6px;min-width:40px} #barra-leitura #bl-ouvir{min-width:84px} }
+/* PATCH LV-06: atalho da tela cheia em marca d'água, sempre visível na borda direita (entra e sai) */
+#tela-atalho{position:fixed;top:50%;right:10px;transform:translateY(-50%);z-index:45;width:46px;height:46px;border:0;border-radius:12px;background:rgba(19,41,75,.10);color:var(--azul,#13294b);
+  opacity:.38;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:opacity .2s,background .2s;padding:0}
+#tela-atalho:hover,#tela-atalho:focus-visible{opacity:1;background:rgba(19,41,75,.18)}
+#tela-atalho svg{width:26px;height:26px}
+#tela-atalho .sai{display:none}
+body.leitura #tela-atalho .entra{display:none}
+body.leitura #tela-atalho .sai{display:block}
+body.leitura.barra-oculta #tela-atalho{cursor:pointer}
+@media (max-width:820px){#tela-atalho{top:12px;transform:none}}
+@media print{#tela-atalho{display:none}}
 </style>
 </head>
 <body>
 <div id="trava"><div class="cx"><h3>Leitor em Voz Alta</h3><p id="trava-msg">Verificando o seu cadastro no Total Civil…</p><div class="bts" id="trava-bts"></div></div></div>
 
+<button type="button" id="tela-atalho" title="Tela cheia (atalho: tecla F)" aria-label="Tela cheia">
+  <svg class="entra" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+  <svg class="sai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
+</button>
 <header class="topo">
   <a class="marca" href="/"><svg width="34" height="34" viewBox="0 0 46 46" fill="none" stroke="#f2894a" stroke-width="3" stroke-linecap="round"><path d="M8 18v10M14 13v20M20 8v30"/><path d="M28 16c3 2 3 12 0 14M33 11c6 4 6 20 0 24"/></svg>
     <span><small>TOTAL CIVIL</small><b>Leitor em <span>Voz Alta</span></b></span></a>
@@ -163,7 +178,7 @@ const synth = window.speechSynthesis || null;
 const get = k => { try{ return localStorage.getItem('tc_lv_' + k); }catch(e){ return null; } };
 const put = (k, v) => { try{ localStorage.setItem('tc_lv_' + k, v); }catch(e){} };
 
-const EXEMPLO = 'Leitor em Voz Alta\n\nAbra um livro em PDF ou Word no botão "Abrir PDF ou Word", no alto da página. O texto aparece aqui e é lido frase por frase, com a frase da vez acesa em laranja.\n\nPara ouvir só uma parte, marque o trecho com o mouse, ou com o dedo no celular, e toque em Ouvir. Para começar de outro lugar, clique na frase.\n\nAs vozes Francisca, Antonio e Thalita são as mesmas dos vídeos do Total Civil. Escolha a velocidade de uma vez e meia até três vezes nos botões ao lado.';
+const EXEMPLO = 'Leitor em Voz Alta\n\nAbra um livro em PDF ou Word no botão "Abrir PDF ou Word", no alto da página. O texto aparece aqui e é lido frase por frase, com a frase da vez acesa em laranja.\n\nPara ouvir só uma parte, marque o trecho com o mouse, ou com o dedo no celular, e toque em Ouvir. Para começar de outro lugar, clique na frase.\n\nAs vozes Francisca, Antonio e Thalita são as mesmas dos vídeos do Total Civil. As vozes Dora e Alex são geradas no próprio aparelho e funcionam em qualquer navegador. Escolha a velocidade de uma vez e meia até três vezes nos botões ao lado.';
 
 let vozes = [], frases = [], idx = 0, tocando = false, tok = 0, chave = 'exemplo', faixa = null, vel = +(get('vel') || 1);
 /* PATCH LV-03: vozes Francisca, Antonio e Thalita em TODO navegador e no celular, pelo serviço oficial do Azure
@@ -173,8 +188,12 @@ const NV = ['Francisca', 'Antonio', 'Thalita'];
 let NUVEM = false, retomar = false;
 const AU = new Audio(); AU.preload = 'auto';
 const CACHE = new Map();
-const ehNuvem = () => /^nuvem:/.test($('voz').value || '');
-const nomeNuvem = () => ($('voz').value || '').replace(/^nuvem:/, '');
+/* PATCH LV-05: Dora e Alex = vozes geradas no PRÓPRIO APARELHO (modelo Kokoro, licença Apache-2.0), em qualquer
+   navegador, sem conta e sem servidor. Baixam uma vez (~125 MB) e ficam guardadas. Arquivo vozes-aparelho.js (Worker). */
+const KV = ['Dora', 'Alex'];
+const LOCAL_OK = typeof Worker !== 'undefined' && typeof WebAssembly !== 'undefined';
+const ehNuvem = () => /^(nuvem|aparelho):/.test($('voz').value || '');
+const nomeNuvem = () => ($('voz').value || '').replace(/^(nuvem|aparelho):/, '');
 
 /* ---------- vozes ---------- */
 function curto(n){ if(/^Google/i.test(n)) return 'Google'; return n.replace(/^Microsoft |^Google /, '').replace(/\s*-\s*Portuguese.*$|\s*\(Natural\)|\s*Online|\s*Multilingual/gi, '').replace(/\s+portugu[êe]s.*$/i, ' (Google)').trim() || n; }
@@ -185,23 +204,26 @@ function carregarVozes(){
   const nota = v => (/natural|online|neural/i.test(v.name) ? 10 : 0) + (/pt-BR/i.test(v.lang) ? 5 : 0) + (/Francisca|Antonio|Thalita/i.test(v.name) ? 20 : 0);
   lista.sort((a, b) => nota(b) - nota(a));
   const locais = lista.map(v => '<option value="' + esc(v.name) + '">' + esc(curto(v.name)) + ' (' + esc(v.lang) + ')</option>').join('');
-  $('voz').innerHTML = NUVEM ? '<optgroup label="Vozes Total Civil (qualquer navegador)">' + NV.map(n => '<option value="nuvem:' + n + '">' + n + '</option>').join('') + '</optgroup>' +
-    (locais ? '<optgroup label="Vozes deste aparelho">' + locais + '</optgroup>' : '') : (locais || '<option value="">Nenhuma voz encontrada</option>');
+  const kk = LOCAL_OK ? '<optgroup label="Vozes Total Civil geradas no aparelho">' + KV.map(n => '<option value="aparelho:' + n + '">' + n + '</option>').join('') + '</optgroup>' : '';
+  $('voz').innerHTML = NUVEM ? '<optgroup label="Vozes Total Civil (qualquer navegador)">' + NV.map(n => '<option value="nuvem:' + n + '">' + n + '</option>').join('') + '</optgroup>' + kk +
+    (locais ? '<optgroup label="Vozes deste aparelho">' + locais + '</optgroup>' : '') :
+    (kk ? kk + (locais ? '<optgroup label="Vozes deste aparelho">' + locais + '</optgroup>' : '') : (locais || '<option value="">Nenhuma voz encontrada</option>'));
   /* PATCH LV-02: botões com as vozes que ESTE aparelho tem (antes eram fixos Francisca/Antonio/Thalita e ficavam
      desligados no Chrome e no celular, onde essas vozes não existem: tocar neles não fazia nada) */
   const nat = ['Francisca', 'Antonio', 'Thalita'].map(n => lista.find(v => new RegExp(n, 'i').test(v.name))).filter(Boolean);
   const bts = (nat.length ? nat.concat(lista.filter(v => !nat.includes(v))) : lista).slice(0, 3);
-  $('vozes').innerHTML = NUVEM ? NV.map(n => '<button type="button" data-nome="nuvem:' + n + '">' + n + '</button>').join('') :
-    bts.map(v => '<button type="button" data-nome="' + esc(v.name) + '">' + esc(curto(v.name).split(' ')[0]) + '</button>').join('') ||
+  const bkk = LOCAL_OK ? KV.map(n => '<button type="button" data-nome="aparelho:' + n + '" title="Voz ' + n + ', gerada no próprio aparelho (baixa uma vez)">' + n + '</button>').join('') : '';
+  $('vozes').innerHTML = (NUVEM ? NV.map(n => '<button type="button" data-nome="nuvem:' + n + '">' + n + '</button>').join('') :
+    bts.map(v => '<button type="button" data-nome="' + esc(v.name) + '">' + esc(curto(v.name).split(' ')[0]) + '</button>').join('')) + bkk ||
     '<span class="dica" style="grid-column:1/-1;margin:0">Este aparelho não tem vozes instaladas.</span>';
   const salva = get('voz');
-  const def = NUVEM ? 'nuvem:Francisca' : ((bts[0] || lista[0] || {}).name || '');
-  $('voz').value = (lista.some(v => v.name === salva) || (NUVEM && /^nuvem:/.test(salva || ''))) ? salva : def;
+  const def = NUVEM ? 'nuvem:Francisca' : ((bts[0] || lista[0] || {}).name || (LOCAL_OK ? 'aparelho:Dora' : ''));
+  $('voz').value = (lista.some(v => v.name === salva) || (NUVEM && /^nuvem:/.test(salva || '')) || (LOCAL_OK && /^aparelho:(Dora|Alex)$/.test(salva || ''))) ? salva : def;
   if(!$('voz').value) $('voz').value = def;
   marcarVoz();
   const temNatural = nat.length > 0;
   $('aviso-voz').hidden = NUVEM || temNatural || !vozes.length;
-  $('aviso-voz').innerHTML = 'Francisca, Antonio e Thalita só existem no navegador <b>Microsoft Edge</b> (computador, com internet). Aqui aparecem as vozes deste aparelho' + (lista.length < 2 ? ' (só ' + lista.length + ')' : '') + '. No celular Android a voz é a do aparelho: troque em Configurações › Idioma › Saída de texto para fala.';
+  $('aviso-voz').innerHTML = 'Francisca, Antonio e Thalita só existem no navegador <b>Microsoft Edge</b> (computador, com internet). Aqui aparecem as vozes deste aparelho' + (lista.length < 2 ? ' (só ' + lista.length + ')' : '') + (LOCAL_OK ? ' e as vozes <b>Dora</b> e <b>Alex</b>, que funcionam em qualquer navegador (baixam uma vez, cerca de 125 MB)' : '') + '. No celular Android a voz é a do aparelho: troque em Configurações › Idioma › Saída de texto para fala.';
 }
 function vozAtual(){ return vozes.find(v => v.name === $('voz').value) || null; }
 function marcarVoz(){
@@ -327,13 +349,45 @@ function audioDe(voz, texto){
   const k = voz + '|' + texto;
   if(!CACHE.has(k)){
     if(CACHE.size > 60){ const k0 = CACHE.keys().next().value; CACHE.get(k0).then(u => URL.revokeObjectURL(u)).catch(() => {}); CACHE.delete(k0); }
-    const p = pedirAudio(voz, texto); p.catch(() => CACHE.delete(k)); CACHE.set(k, p);
+    const p = KV.includes(voz) ? falarLocal(voz, texto) : pedirAudio(voz, texto);
+    p.then(() => { p.pronto = true; }, () => CACHE.delete(k)); CACHE.set(k, p);
   }
   return CACHE.get(k);
 }
-function grupo(a, fim){   /* 1 a 8 frases, até ~700 letras: poucos pedidos ao serviço */
+/* ---- PATCH LV-05: Dora e Alex no aparelho (Worker vozes-aparelho.js) ---- */
+let WK = null, wkId = 0, wkPronto = null;
+const wkPend = new Map();
+const mb = n => String(Math.round(n / 1048576));
+function worker(){
+  if(WK) return WK;
+  WK = new Worker('/leitorvoz/vozes-aparelho.js?v=1');
+  WK.onmessage = e => {
+    const m = e.data || {};
+    if(m.t === 'prog'){ if(m.fase === 'preparando') estado('Preparando a voz no aparelho…'); else if(m.total > 5e6) estado('Baixando a voz (uma vez só): ' + mb(m.feito) + ' de ' + mb(m.total) + ' MB…'); return; }
+    if(m.t === 'ok' || m.t === 'falhou'){ const r = wkPend.get('ini'); wkPend.delete('ini'); if(r) m.t === 'ok' ? r[0]() : r[1](new Error(m.msg)); return; }
+    const r = wkPend.get(m.id); if(!r) return; wkPend.delete(m.id);
+    if(m.t === 'audio') r[0](URL.createObjectURL(new Blob([m.wav], {type: 'audio/wav'}))); else r[1](new Error(m.msg));
+  };
+  WK.onerror = e => { const msg = (e && e.message) || 'erro ao carregar a voz'; wkPend.forEach(r => r[1](new Error(msg))); wkPend.clear(); WK = null; wkPronto = null; };
+  return WK;
+}
+function iniciarLocal(){
+  if(wkPronto) return wkPronto;
+  if(!get('kk_ok') && !confirm('As vozes Dora e Alex são geradas no seu próprio aparelho, em qualquer navegador e sem conta.\n\nNa primeira vez é preciso baixar cerca de 125 MB (fica guardado no navegador; nas próximas abre na hora). Prefira o Wi-Fi.\n\nBaixar agora?'))
+    return Promise.reject(new Error('download não autorizado.'));
+  put('kk_ok', 1);
+  wkPronto = new Promise((ok, falha) => { wkPend.set('ini', [ok, falha]); worker().postMessage({t: 'iniciar'}); });
+  wkPronto.catch(() => { wkPronto = null; });
+  return wkPronto;
+}
+async function falarLocal(voz, texto){
+  await iniciarLocal();
+  return new Promise((ok, falha) => { const id = ++wkId; wkPend.set(id, [ok, falha]); worker().postMessage({t: 'falar', id: id, voz: voz, texto: texto}); });
+}
+function grupo(a, fim, loc, primeiro){   /* nuvem: 1 a 8 frases, até ~700 letras (poucos pedidos ao serviço); aparelho: grupos curtos, o 1º com 1 frase para começar logo */
   let b = a, n = frases[a].length;
-  while(b + 1 <= fim && b - a < 7 && n + frases[b + 1].length < 700){ b++; n += frases[b].length + 1; }
+  const maxF = loc ? (primeiro ? 0 : 2) : 7, maxL = loc ? 260 : 700;
+  while(b + 1 <= fim && b - a < maxF && n + frases[b + 1].length < maxL){ b++; n += frases[b].length + 1; }
   return [a, b];
 }
 const textoG = g => frases.slice(g[0], g[1] + 1).join(' ');
@@ -341,7 +395,8 @@ function ouvirNuvem(i){
   if(!frases.length) return;
   calar(); const meu = ++tok;
   idx = Math.max(0, Math.min(i, frases.length - 1)); tocando = true; botaoOuvir();
-  const fim = faixa ? faixa[1] : frases.length - 1, voz = nomeNuvem();
+  const fim = faixa ? faixa[1] : frases.length - 1, voz = nomeNuvem(), loc = KV.includes(voz);
+  let primeiro = true;
   const toca = async a => {
     if(meu !== tok || !tocando) return;
     if(a > fim){
@@ -349,23 +404,26 @@ function ouvirNuvem(i){
       if(faixa){ estado('Fim do trecho marcado.'); limparFaixa(); } else { estado('Fim do texto.'); put('pos_' + chave, 0); }
       return;
     }
-    const g = grupo(a, fim);
+    const g = grupo(a, fim, loc, primeiro); primeiro = false;
     idx = g[0]; acender(true);
     const k = voz + '|' + textoG(g);
-    if(!CACHE.has(k)) estado('Preparando a voz ' + voz + '…');
+    if(!CACHE.has(k) || !CACHE.get(k).pronto) estado((loc ? 'Gerando a voz ' : 'Preparando a voz ') + voz + '…');
     let url;
     try{ url = await audioDe(voz, textoG(g)); }
     catch(e){
       if(meu !== tok) return;
       tocando = false; botaoOuvir();
-      const loc = vozes.find(v => /^pt/i.test(v.lang)) || vozes[0];
-      estado('Vozes Total Civil indisponíveis: ' + e.message + (loc ? ' Lendo com a voz do aparelho.' : ''));
-      $('aviso-voz').hidden = false; $('aviso-voz').textContent = 'Vozes Francisca, Antonio e Thalita indisponíveis agora: ' + e.message + (loc ? ' Lendo com a voz do aparelho.' : '');
-      if(loc){ $('voz').value = loc.name; marcarVoz(); ouvirDe(a); }
+      const dv = vozes.find(v => /^pt/i.test(v.lang)) || vozes[0];
+      const quem = loc ? 'Voz ' + voz : 'Vozes Francisca, Antonio e Thalita';
+      estado(quem + ' indisponível agora: ' + e.message + (dv ? ' Lendo com a voz do aparelho.' : ''));
+      $('aviso-voz').hidden = false; $('aviso-voz').textContent = quem + ' indisponível agora: ' + e.message + (dv ? ' Lendo com a voz do aparelho.' : '');
+      if(dv){ $('voz').value = dv.name; marcarVoz(); ouvirDe(a); }
       return;
     }
     if(meu !== tok || !tocando) return;
-    if(g[1] + 1 <= fim){ const g2 = grupo(g[1] + 1, fim); audioDe(voz, textoG(g2)).catch(() => {}); }   /* já pede o próximo */
+    /* já pede o(s) próximo(s): no aparelho, 2 grupos adiante para a voz não parar */
+    let nx = g[1] + 1;
+    for(let q = 0; q < (loc ? 2 : 1) && nx <= fim; q++){ const g2 = grupo(nx, fim, loc, false); audioDe(voz, textoG(g2)).catch(() => {}); nx = g2[1] + 1; }
     const lim = []; let tot = 0;
     for(let k2 = g[0]; k2 <= g[1]; k2++){ tot += frases[k2].length + 1; lim.push(tot); }
     AU.src = url; AU.defaultPlaybackRate = vel; AU.playbackRate = vel;
@@ -511,6 +569,14 @@ function sairLeitura(){
   setTimeout(() => acender(true), 300);
 }
 $('b-tela').onclick = entrarLeitura;
+/* PATCH LV-06: atalho em marca d'água (canto de cima) e tecla F */
+const telaToggle = () => document.body.classList.contains('leitura') ? sairLeitura() : entrarLeitura();
+$('tela-atalho').onclick = telaToggle;
+const telaTitulo = () => { const l = document.body.classList.contains('leitura'); $('tela-atalho').title = l ? 'Sair da tela cheia (Esc ou F)' : 'Tela cheia (atalho: tecla F)'; $('tela-atalho').setAttribute('aria-label', l ? 'Sair da tela cheia' : 'Tela cheia'); };
+new MutationObserver(telaTitulo).observe(document.body, {attributes: true, attributeFilter: ['class']});
+document.addEventListener('keydown', e => {
+  if((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey && !e.altKey && !/input|textarea|select/i.test(e.target.tagName || '')){ e.preventDefault(); telaToggle(); }
+});
 $('bl-sair').onclick = sairLeitura;
 $('bl-ouvir').onclick = () => { ouvirClique(); mostrarBarra(); };
 $('bl-ant').onclick = () => { $('b-ant').click(); mostrarBarra(); };
@@ -533,6 +599,7 @@ $('b-usar').onclick = () => {
 /* ---------- início ---------- */
 marcarVel(); mostrar(EXEMPLO);
 if(synth){ carregarVozes(); if('onvoiceschanged' in synth) synth.addEventListener('voiceschanged', carregarVozes); }
+else if(LOCAL_OK) carregarVozes();
 else { estado('Este navegador não lê em voz alta. Use o Microsoft Edge ou o Chrome.'); $('b-ouvir').disabled = true; }
 if(VOZ_URL) fetch(VOZ_URL, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{"ping":true}'})
   .then(r => r.json()).then(j => { if(j && j.ok && j.ativo){ NUVEM = true; $('b-ouvir').disabled = false; carregarVozes(); if(!tocando) estado(frases.length + ' frases. Vozes Francisca, Antonio e Thalita prontas.'); } })
