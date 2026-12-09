@@ -1,0 +1,30 @@
+name: Leitor em Voz Alta - gerar vozes do video
+# Roda só na branch leitorvoz-video (não publica o site).
+on:
+  push:
+    branches: [leitorvoz-video]
+    paths:
+      - 'scripts/leitorvoz/video/gerar_voz.py'
+      - '.github/workflows/leitorvoz-video-voz.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  vozes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install edge-tts
+      - name: Gerar as 5 narrações
+        working-directory: scripts/leitorvoz/video
+        run: python gerar_voz.py
+      - name: Guardar os áudios na branch
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add scripts/leitorvoz/video/audio
+          git commit -m "Leitor em Voz Alta: audios da narracao do video" || echo "nada novo"
+          git push origin HEAD:leitorvoz-video
