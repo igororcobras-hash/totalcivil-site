@@ -1,0 +1,33 @@
+name: Orcamento V2 - gerar vozes do video
+
+# Roda so na branch orcamento2-video (nao publica o site: a publicacao e so na main).
+on:
+  push:
+    branches: [orcamento2-video]
+    paths:
+      - 'scripts/orcamento2/video/gerar_voz.py'
+      - '.github/workflows/orcamento2-video-voz.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  vozes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install edge-tts
+      - name: Gerar as 10 narracoes
+        working-directory: scripts/orcamento2/video
+        run: python gerar_voz.py
+      - name: Guardar os audios na branch
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add scripts/orcamento2/video/audio
+          git commit -m "Orcamento V2: audios da narracao do video (edge-tts)" || echo "nada novo"
+          git push origin HEAD:orcamento2-video
