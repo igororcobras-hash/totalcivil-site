@@ -16,13 +16,14 @@ const VOZES = LOCAL + 'estilos/';
 const RESERVA = [[ORT, CDN + 'onnxruntime-web@1.31.1/dist/'], [PIPER, CDN + '@diffusionstudio/piper-wasm@1.0.0/build/'],
   [LOCAL + 'modelo/', CDN + 'kokoro-q8-shards@1.0.0/'], [VOZES, CDN + 'kokoro-js@1.2.1/voices/']];
 const reserva = u => { for(const [a, b] of RESERVA) if(u.startsWith(a)) return b + u.slice(a.length); return null; };
-const ARQ_VOZ = {Dora: 'pf_dora', Alex: 'pm_alex'};
+const ARQ_VOZ = {Dora: 'pf_dora', Alex: 'pm_alex', Santa: 'pm_santa'};
 const CAIXA = 'tc-lv-kokoro-v1';
 const CONFERIDO = 'https://tc-lv.invalid/instalacao-conferida-v1';
 /* tudo o que a instalação baixa: endereço, tamanho exato e soma SHA-256 (conferidos nos pacotes do npm) */
 const ARQS = [
   {u: VOZES + 'pf_dora.bin', n: 522240, h: '3da7b5b2d91847ebf5646f57631af6ececae3c29a89cd300f06edf9aa6cfe9ee', r: 'voz Dora'},
   {u: VOZES + 'pm_alex.bin', n: 522240, h: '0175c753f59c54e7fd5a995bedef0c5ff2fb67e0043dd3dcb2ae74ec2acbeb2a', r: 'voz Alex'},
+  {u: VOZES + 'pm_santa.bin', n: 522240, h: '8b012db3185778afe2e45a62cbad69db73021774fe68dda634bcc748a982eede', r: 'voz Santa'},
   {u: PIPER + 'piper_phonemize.wasm', n: 635212, h: 'b777cd107a91d2bcc6a1ea46f2c26a662a7407394fe84589198aeaa83dd7a9d6', r: 'leitor de português'},
   {u: PIPER + 'piper_phonemize.data', n: 18077249, h: '29f1025eb23a5b5c192cd14a6efbce4509402ff265405072ee6f7d1a09b78f8c', r: 'dicionário de português'},
   {u: ORT + 'ort-wasm-simd-threaded.wasm', n: 14848852, h: '4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d', r: 'motor da voz'},
@@ -142,25 +143,28 @@ function iniciar(){
     avisa({fase: 'preparando', feito: TOTAL, total: TOTAL});
     await importar(ORT + 'ort.wasm.min.js');
     ort.env.wasm.wasmPaths = ORT;
-    ort.env.wasm.wasmBinary = await ab(ARQS[4]);
+    ort.env.wasm.wasmBinary = await ab(ARQS[5]);
     ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
     await importar(PIPER + 'piper_phonemize.js');
-    const dadosPt = await ab(ARQS[3]), wasmPt = await ab(ARQS[2]);
+    const dadosPt = await ab(ARQS[4]), wasmPt = await ab(ARQS[3]);
     fon = await createPiperPhonemize({print: d => saida.push(d), printErr: () => {}, locateFile: f => PIPER + f,
       wasmBinary: wasmPt, getPreloadedPackage: () => dadosPt});
-    const tudo = new Uint8Array(ARQS.slice(5).reduce((s, a) => s + a.n, 0)); let p = 0;
-    for(const a of ARQS.slice(5)){ tudo.set(new Uint8Array(await ab(a)), p); p += a.n; }
-    estilos.Dora = new Float32Array(await ab(ARQS[0])); estilos.Alex = new Float32Array(await ab(ARQS[1]));
+    const tudo = new Uint8Array(ARQS.slice(6).reduce((s, a) => s + a.n, 0)); let p = 0;
+    for(const a of ARQS.slice(6)){ tudo.set(new Uint8Array(await ab(a)), p); p += a.n; }
+    estilos.Dora = new Float32Array(await ab(ARQS[0])); estilos.Alex = new Float32Array(await ab(ARQS[1])); estilos.Santa = new Float32Array(await ab(ARQS[2]));
+    /* PATCH LV-20: vozes CRIADAS misturando os estilos das três vozes (técnica de mistura do Kokoro: média ponderada dos vetores de estilo). Clara = 80 % Dora + 20 % Alex; Davi = 50 % Alex + 50 % Santa. */
+    const mix = (x, px, y, py) => { const r = new Float32Array(x.length); for(let i = 0; i < r.length; i++) r[i] = x[i] * px + y[i] * py; return r; };
+    estilos.Clara = mix(estilos.Dora, 0.8, estilos.Alex, 0.2); estilos.Davi = mix(estilos.Alex, 0.5, estilos.Santa, 0.5);
     sessao = await ort.InferenceSession.create(tudo, {executionProviders: ['wasm'], graphOptimizationLevel: 'all'});
     /* 4) teste de verdade: as duas vozes falam uma palavra; som vazio ou com defeito = instalação com problema */
     avisa({fase: 'testando', feito: TOTAL, total: TOTAL});
-    for(const v of ['Dora', 'Alex']){
+    for(const v of ['Dora', 'Alex', 'Santa', 'Clara', 'Davi']){
       const w = await gerar(v, 'Teste.', 1);
       const amostras = w.reduce((s, x) => s + x.length, 0);
       let pico = 0, ruim = false;
       for(const x of w) for(let i = 0; i < x.length; i++){ const y = x[i]; if(!Number.isFinite(y)){ ruim = true; break; } if(Math.abs(y) > pico) pico = Math.abs(y); }
       if(ruim || amostras < 2400 || pico < 0.01){
-        if(cx){ await cx.delete(CONFERIDO); for(const a of ARQS.slice(5)) await cx.delete(a.u); }
+        if(cx){ await cx.delete(CONFERIDO); for(const a of ARQS.slice(6)) await cx.delete(a.u); }
         throw new Error('o teste da voz ' + v + ' saiu sem som: o modelo será baixado de novo');
       }
     }

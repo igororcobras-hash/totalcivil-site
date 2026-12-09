@@ -47,7 +47,7 @@ select{width:100%;min-height:42px;border-radius:9px;border:1px solid var(--linha
 .prog{height:8px;background:var(--linha);border-radius:4px;overflow:hidden;margin-top:12px}
 .prog i{display:block;height:100%;width:0;background:var(--lar);transition:width .3s}
 #st{font-size:13px;color:var(--mute);margin-top:6px;min-height:20px}
-/* PATCH LV-09: quadro da instalação das vozes Dora e Alex (fica visível até terminar; nada o apaga) */
+/* PATCH LV-09: quadro da instalação das vozes Dora, Alex, Santa, Clara e Davi (fica visível até terminar; nada o apaga) */
 #kk-inst{margin-top:10px;border:1px solid #bcd3ee;background:#eef5fd;border-radius:10px;padding:9px 11px;font-size:13px}
 #kk-inst[hidden]{display:none}
 #kk-inst b{display:block;margin-bottom:4px}
@@ -207,6 +207,7 @@ body.leitura.barra-oculta #tela-atalho{cursor:pointer}
     <button class="bt vid" type="button" id="b-rec" title="Arquivos já abertos neste aparelho (ficam guardados)">🕘 Recentes</button>
     <button class="bt lar" type="button" id="b-tela" title="Tela cheia: só o texto, para acompanhar a voz">⛶ Tela cheia</button>
     <button class="bt vid" type="button" id="b-colar">📋 Colar texto</button>
+    <button class="bt vid" type="button" id="b-poesia" aria-pressed="false" title="Poesia: cada verso é uma linha, com pausa no fim do verso e da estrofe, um pouco mais devagar">📜 Poesia</button>
     <button class="bt vid" type="button" id="b-livros" title="Procurar livros em PDF ou texto na internet">🔎 Buscar livros</button>
     <button class="bt vid" type="button" id="b-foto" title="Tirar foto de uma página e transformar em texto para ouvir">📷 Foto → texto</button>
     <a class="bt vid" href="Leitor-Total-Civil-Windows.zip" download title="Programa para Windows: grava o livro em MP3">⬇ Versão Windows (MP3)</a>
@@ -241,7 +242,7 @@ body.leitura.barra-oculta #tela-atalho{cursor:pointer}
     <span id="pg-ind" hidden></span>
     <div class="prog"><i id="pb"></i></div>
     <div id="st">Pronto.</div>
-    <div id="kk-inst" hidden aria-live="polite"><b id="kk-tit">Instalando as vozes Dora e Alex</b><div class="bar"><i id="kk-bar"></i></div><span id="kk-txt"></span><small id="kk-nota">Pode clicar em outras coisas ou minimizar o navegador: a instalação continua. Se a página fechar, ela continua de onde parou quando você abrir o Leitor de novo.</small><div class="bts"><button type="button" id="kk-agora" hidden>Tentar agora</button><button type="button" id="kk-parar">Parar instalação</button></div></div>
+    <div id="kk-inst" hidden aria-live="polite"><b id="kk-tit">Instalando as vozes Dora, Alex, Santa, Clara e Davi</b><div class="bar"><i id="kk-bar"></i></div><span id="kk-txt"></span><small id="kk-nota">Pode clicar em outras coisas ou minimizar o navegador: a instalação continua. Se a página fechar, ela continua de onde parou quando você abrir o Leitor de novo.</small><div class="bts"><button type="button" id="kk-agora" hidden>Tentar agora</button><button type="button" id="kk-parar">Parar instalação</button></div></div>
     <p class="dica so-pc"><b>Marque um trecho</b> com o mouse e toque em <b>▶ Ouvir</b> para ouvir só ele. Clique numa frase para ler a partir dela. Atalho: barra de espaço = ouvir/pausar.</p>
     <div class="aviso" id="aviso-voz" hidden></div>
     <div id="colar"><textarea id="txt-colar" placeholder="Cole aqui o texto e toque em Usar este texto"></textarea>
@@ -274,7 +275,7 @@ const synth = window.speechSynthesis || null;
 const get = k => { try{ return localStorage.getItem('tc_lv_' + k); }catch(e){ return null; } };
 const put = (k, v) => { try{ localStorage.setItem('tc_lv_' + k, v); }catch(e){} };
 
-const EXEMPLO = 'Leitor em Voz Alta\n\nAbra um livro em PDF ou Word no botão "Abrir PDF ou Word", no alto da página. O texto aparece aqui e é lido frase por frase, com a frase da vez acesa em laranja.\n\nPara ouvir só uma parte, marque o trecho com o mouse, ou com o dedo no celular, e toque em Ouvir. Para começar de outro lugar, clique na frase.\n\nAs vozes Francisca, Antonio e Thalita são as mesmas dos vídeos do Total Civil. As vozes Dora e Alex são geradas no próprio aparelho e funcionam em qualquer navegador. Escolha a velocidade de uma vez e meia até três vezes nos botões ao lado.';
+const EXEMPLO = 'Leitor em Voz Alta\n\nAbra um livro em PDF ou Word no botão "Abrir PDF ou Word", no alto da página. O texto aparece aqui e é lido frase por frase, com a frase da vez acesa em laranja.\n\nPara ouvir só uma parte, marque o trecho com o mouse, ou com o dedo no celular, e toque em Ouvir. Para começar de outro lugar, clique na frase.\n\nAs vozes Francisca, Antonio e Thalita são as mesmas dos vídeos do Total Civil. As vozes Dora, Alex, Santa, Clara e Davi são geradas no próprio aparelho e funcionam em qualquer navegador. Escolha a velocidade de uma vez e meia até três vezes nos botões ao lado.';
 
 let pgDe = [], pgLista = [], pgTotal = 0;
 let vozes = [], frases = [], idx = 0, tocando = false, tok = 0, chave = 'exemplo', faixa = null, vel = +(get('vel') || 1);
@@ -285,9 +286,9 @@ const NV = ['Francisca', 'Antonio', 'Thalita'];
 let NUVEM = false, retomar = false;
 const AU = new Audio(); AU.preload = 'auto';
 const CACHE = new Map();
-/* PATCH LV-05: Dora e Alex = vozes geradas no PRÓPRIO APARELHO (modelo Kokoro, licença Apache-2.0), em qualquer
+/* PATCH LV-05: Dora, Alex, Santa, Clara e Davi = vozes geradas no PRÓPRIO APARELHO (modelo Kokoro, licença Apache-2.0), em qualquer
    navegador, sem conta e sem servidor. Os arquivos ficam no próprio site (pasta vozes/, ~120 MB) e são copiados uma vez para o navegador e ficam guardadas. Arquivo vozes-aparelho.js (Worker). */
-const KV = ['Dora', 'Alex'];
+const KV = ['Dora', 'Alex', 'Santa', 'Clara', 'Davi'];
 /* PATCH LV-07: página isolada (coi-sw.js) = Dora/Alex com vários núcleos. Só em navegador que aceita COEP "credentialless"
    (Chrome, Edge, Firefox); vale a partir da próxima abertura da página. window.TC_LV_SEM_COI desliga. */
 try{
@@ -326,7 +327,7 @@ function carregarVozes(){
   lista.sort((a, b) => nota(b) - nota(a));
   const NM = nomesVozes(lista);
   const locais = lista.map(v => '<option value="' + esc(v.name) + '">' + esc(NM.get(v)) + ' (' + esc(v.lang) + ')</option>').join('');
-  const kk = LOCAL_OK ? '<optgroup label="Vozes Total Civil geradas no aparelho">' + ['Alex', 'Dora'].map(n => '<option value="aparelho:' + n + '">' + n + '</option>').join('') + '</optgroup>' : '';
+  const kk = LOCAL_OK ? '<optgroup label="Vozes Total Civil geradas no aparelho">' + ['Alex', 'Dora', 'Santa', 'Clara', 'Davi'].map(n => '<option value="aparelho:' + n + '">' + n + '</option>').join('') + '</optgroup>' : '';
   $('voz').innerHTML = NUVEM ? '<optgroup label="Vozes Total Civil (qualquer navegador)">' + NV.map(n => '<option value="nuvem:' + n + '">' + n + '</option>').join('') + '</optgroup>' + kk +
     (locais ? '<optgroup label="Vozes deste aparelho">' + locais + '</optgroup>' : '') :
     (kk ? kk + (locais ? '<optgroup label="Vozes deste aparelho">' + locais + '</optgroup>' : '') : (locais || '<option value="">Nenhuma voz encontrada</option>'));
@@ -336,7 +337,7 @@ function carregarVozes(){
   /* PATCH LV-07: Alex, Dora e UMA voz do aparelho (com o nome dela); sem Dora/Alex, até 3 do aparelho */
   const comNome = v => 0;   /* LV-08: a voz do botão segue a ordem do aparelho (pt-BR primeiro) */   /* a voz do botão: primeiro as que têm nome próprio */
   const bts = (nat.length ? nat.concat(lista.filter(v => !nat.includes(v))) : lista.slice().sort((a, b) => comNome(a) - comNome(b))).slice(0, nat.length || !LOCAL_OK ? 3 : 1);
-  const bkk = LOCAL_OK ? ['Alex', 'Dora'].map(n => '<button type="button" data-nome="aparelho:' + n + '" title="Voz ' + n + ', gerada no próprio aparelho (baixa uma vez)">' + n + '</button>').join('') : '';
+  const bkk = LOCAL_OK ? ['Alex', 'Dora', 'Santa', 'Clara', 'Davi'].map(n => '<button type="button" data-nome="aparelho:' + n + '" title="Voz ' + n + ', gerada no próprio aparelho (baixa uma vez)">' + n + '</button>').join('') : '';
   $('vozes').innerHTML = NUVEM ? NV.map(n => '<button type="button" data-nome="nuvem:' + n + '">' + n + '</button>').join('') + bkk :
     (bkk + bts.map(v => '<button type="button" data-nome="' + esc(v.name) + '" title="' + esc(v.name) + '">' + esc(NM.get(v)) + '</button>').join('')) ||
     '<span class="dica" style="grid-column:1/-1;margin:0">Este aparelho não tem vozes instaladas.</span>';
@@ -344,7 +345,7 @@ function carregarVozes(){
   if(!get('voz_v8') && !NUVEM && bts.length){ put('voz_v8', 1); put('voz', bts[0].name); }
   const salva = get('voz');
   const def = NUVEM ? 'nuvem:Francisca' : ((bts[0] || lista[0] || {}).name || (LOCAL_OK ? 'aparelho:Dora' : ''));
-  $('voz').value = (lista.some(v => v.name === salva) || (NUVEM && /^nuvem:/.test(salva || '')) || (LOCAL_OK && /^aparelho:(Dora|Alex)$/.test(salva || ''))) ? salva : def;
+  $('voz').value = (lista.some(v => v.name === salva) || (NUVEM && /^nuvem:/.test(salva || '')) || (LOCAL_OK && /^aparelho:(Dora|Alex|Santa|Clara|Davi)$/.test(salva || ''))) ? salva : def;
   if(!$('voz').value) $('voz').value = def;
   marcarVoz();
   const temNatural = nat.length > 0;
@@ -378,6 +379,17 @@ $('vel').onclick = e => {
   vel = +b.dataset.r; put('vel', vel); marcarVel(); AU.defaultPlaybackRate = vel / (AU._spd || 1); AU.playbackRate = vel / (AU._spd || 1); if(tocando && !ehNuvem()) reiniciar();
 };
 
+/* ---------- PATCH LV-19: modo poesia (cada linha = um verso; pausa no verso e maior na estrofe) ---------- */
+let poesia = get('poesia') === '1', ultTxt = '', pausaV = [];
+function poesiaPrep(t){
+  const est = t.replace(/\r/g, '').split(/\n\s*\n/), r = [];
+  est.forEach((e, k) => {
+    const ls = e.split('\n').map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+    ls.forEach(l => r.push(l));
+    if(ls.length && k < est.length - 1) r.push('[[ESTROFE]]');
+  });
+  return r.join('\n\n');
+}
 /* ---------- texto -> parágrafos e frases ---------- */
 function dividir(t){
   const partes = t.match(/[^.!?…]+[.!?…]+["”»)\]]*\s*|[^.!?…]+$/g) || [t];
@@ -394,15 +406,18 @@ function ehTitulo(p){
   return t.length < 70 && !/[.,;:!?…]$/.test(t) && (/^(cap[ií]tulo|parte|pr[óo]logo|ep[ií]logo|sum[áa]rio|introdu|conclus)/i.test(t) || (t === t.toUpperCase() && /[A-ZÁÉÍÓÚÂÊÔÃÕÇ]{3}/.test(t)));
 }
 function mostrar(texto){
+  ultTxt = texto; pausaV = [];
   parar(true);
+  if(poesia) texto = poesiaPrep(texto);
   const pars = texto.replace(/\r/g, '').split(/\n\s*\n/).map(p => p.replace(/\s*\n\s*/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
   frases = []; pgDe = []; pgLista = []; const caps = []; let html = '', pgAtual = 0;
   pars.forEach(p => {
     const mp = /^\[\[PAG (\d+)\/(\d+)\]\]$/.exec(p);
     if(mp){ pgAtual = +mp[1]; pgTotal = +mp[2]; pgLista.push({n: pgAtual, i: frases.length}); html += '<div class="pag" data-p="' + pgAtual + '">Página ' + pgAtual + ' de ' + pgTotal + '</div>'; return; }
+    if(p === '[[ESTROFE]]'){ if(frases.length) pausaV[frases.length - 1] = 1200; return; }
     const tit = ehTitulo(p);
     if(tit) caps.push({nome: p, i: frases.length});
-    const ss = dividir(p).map(s => { const i = frases.length; frases.push(s); pgDe.push(pgAtual); return '<span class="s" data-i="' + i + '">' + esc(s) + '</span>'; }).join(' ');
+    const ss = dividir(p).map(s => { const i = frases.length; frases.push(s); pgDe.push(pgAtual); if(poesia) pausaV[i] = Math.max(pausaV[i] || 0, 450); return '<span class="s" data-i="' + i + '">' + esc(s) + '</span>'; }).join(' ');
     html += '<p' + (tit ? ' class="tit"' : '') + '>' + ss + '</p>';
   });
   $('pagina').innerHTML = html || '<p class="vazio">Não encontrei texto neste arquivo. Se o PDF for escaneado (foto das páginas), ele não tem texto para ler: tire foto das páginas no botão 📷 Foto → texto ou use o Leitor de Texto (OCR) do Total Civil antes.</p>';
@@ -450,7 +465,7 @@ function ouvirDe(i){
     const u = new SpeechSynthesisUtterance(frases[idx]);
     const v = vozAtual(); if(v){ u.voice = v; u.lang = v.lang; } else u.lang = 'pt-BR';
     u.rate = vel;
-    u.onend = () => { if(meu !== tok) return; idx++; if(!faixa) put('pos_' + chave, idx); acender(true); setTimeout(passo, 120); };
+    u.onend = () => { if(meu !== tok) return; idx++; if(!faixa) put('pos_' + chave, idx); acender(true); setTimeout(passo, 120 + (pausaV[idx - 1] || 0)); };
     u.onerror = e => { if(meu !== tok || e.error === 'interrupted' || e.error === 'canceled') return; idx++; setTimeout(passo, 50); };
     acender(true);
     estado((faixa ? 'Lendo o trecho marcado · ' : 'Lendo · ') + Math.round(100 * idx / frases.length) + '% · ' + String(vel).replace('.', ',') + 'x · ' + (v ? nomeVoz(v) : 'voz padrão'));
@@ -490,7 +505,7 @@ function audioDe(voz, texto){
   }
   return CACHE.get(k);
 }
-/* ---- PATCH LV-05: Dora e Alex no aparelho (Worker vozes-aparelho.js) ----
+/* ---- PATCH LV-05: Dora, Alex, Santa, Clara e Davi no aparelho (Worker vozes-aparelho.js) ----
    PATCH LV-09: a instalação vai até o fim. Não depende do quadro de situação (que outras ações trocam), tenta de novo
    sozinha se a rede cair (sem trocar para a voz do aparelho), continua ao reabrir a página (localStorage tc_lv_kk_inst),
    mantém a tela acesa enquanto baixa (Wake Lock), pede para o navegador não apagar os arquivos (storage.persist) e,
@@ -505,7 +520,7 @@ function instMostra(){
   box.hidden = false; box.className = f === 'ok' ? 'ok' : (f === 'esperando' || f === 'erro' ? 'erro' : '');
   const pc = Math.max(0, Math.min(100, Math.round(100 * INST.feito / (INST.total || 1))));
   $('kk-bar').style.width = (f === 'ok' ? 100 : pc) + '%';
-  $('kk-tit').textContent = f === 'ok' ? '✔ Vozes Dora e Alex instaladas e conferidas' : 'Instalando as vozes Dora e Alex (uma vez só)';
+  $('kk-tit').textContent = f === 'ok' ? '✔ Vozes Dora, Alex, Santa, Clara e Davi instaladas e conferidas' : 'Instalando as vozes Dora, Alex, Santa, Clara e Davi (uma vez só)';
   const mbTxt = mb(INST.feito) + ' de ' + mb(INST.total) + ' MB (' + pc + '%)';
   $('kk-txt').textContent =
     f === 'baixando' ? (INST.bg ? 'Baixando em segundo plano: ' : 'Baixando: ') + mbTxt + (INST.arq ? ' · ' + INST.arq : '') :
@@ -513,7 +528,7 @@ function instMostra(){
     f === 'erro' ? 'Não terminou: ' + INST.motivo + '. Tentando de novo em ' + INST.espera + ' s. ' + mbTxt + ' já guardados, nada se perde.' :
     f === 'conferindo' ? 'Conferindo os arquivos baixados…' :
     f === 'preparando' ? 'Preparando a voz no aparelho…' :
-    f === 'testando' ? 'Testando as vozes Dora e Alex…' :
+    f === 'testando' ? 'Testando as vozes Dora, Alex, Santa, Clara e Davi…' :
     f === 'ok' ? 'Arquivos conferidos e as duas vozes testadas. Nas próximas vezes abrem na hora.' : '';
   $('kk-nota').hidden = f === 'ok';
   $('kk-parar').hidden = f === 'ok';
@@ -571,7 +586,7 @@ async function baixaSegundoPlano(){
   let bf = null;
   try{ bf = await reg.backgroundFetch.get(BG_ID); }catch(e){}
   if(!bf || bf.result){
-    try{ bf = await reg.backgroundFetch.fetch(BG_ID + (bf ? '-' + Date.now() : ''), sit.faltam.map(f => f.u), {title: 'Vozes Dora e Alex — Leitor Total Civil', downloadTotal: sit.faltam.reduce((s, f) => s + f.n, 0)}); }
+    try{ bf = await reg.backgroundFetch.fetch(BG_ID + (bf ? '-' + Date.now() : ''), sit.faltam.map(f => f.u), {title: 'Vozes Dora, Alex, Santa, Clara e Davi — Leitor Total Civil', downloadTotal: sit.faltam.reduce((s, f) => s + f.n, 0)}); }
     catch(e){ return; }
   }
   try{ navigator.serviceWorker.startMessages && navigator.serviceWorker.startMessages(); }catch(e){}
@@ -623,7 +638,7 @@ async function instalar(){
 function iniciarLocal(){
   if(wkPronto) return wkPronto;
   const ins = get('kk_inst');
-  if(ins !== 'ok' && ins !== 'andamento' && !confirm('As vozes Dora e Alex são geradas no seu próprio aparelho, em qualquer navegador e sem conta.\n\nNa primeira vez o navegador copia as vozes do site Total Civil, cerca de 120 MB (fica guardado no navegador; nas próximas abre na hora). Prefira o Wi-Fi. A instalação continua mesmo se você clicar em outras coisas ou minimizar o navegador.\n\nInstalar agora?'))
+  if(ins !== 'ok' && ins !== 'andamento' && !confirm('As vozes Dora, Alex, Santa, Clara e Davi são geradas no seu próprio aparelho, em qualquer navegador e sem conta.\n\nNa primeira vez o navegador copia as vozes do site Total Civil, cerca de 120 MB (fica guardado no navegador; nas próximas abre na hora). Prefira o Wi-Fi. A instalação continua mesmo se você clicar em outras coisas ou minimizar o navegador.\n\nInstalar agora?'))
     return Promise.reject(new Error('instalação não autorizada.'));
   put('kk_ok', 1); instParar = false;
   wkPronto = instalar();
@@ -636,7 +651,7 @@ function pararInstalacao(){
   wkPend.forEach(r => r[1](new Error('instalação parada.'))); wkPend.clear();
   if(WK){ try{ WK.terminate(); }catch(e){} WK = null; }
   INST.fase = ''; instMostra(); instAtiva = false; wkPronto = null;
-  estado('Instalação das vozes Dora e Alex parada. O que já foi baixado continua guardado.');
+  estado('Instalação das vozes Dora, Alex, Santa, Clara e Davi parada. O que já foi baixado continua guardado.');
 }
 $('kk-parar').onclick = pararInstalacao;
 $('kk-agora').onclick = () => { if(instAcorda) instAcorda(); };
@@ -650,7 +665,7 @@ async function falarLocal(voz, texto, spd){
 }
 function grupo(a, fim, loc, primeiro){   /* nuvem: 1 a 8 frases, até ~700 letras (poucos pedidos ao serviço); aparelho: grupos curtos, o 1º com 1 frase para começar logo */
   let b = a, n = frases[a].length;
-  const maxF = loc ? (primeiro ? 0 : 2) : 7, maxL = loc ? 260 : 700;
+  const maxF = poesia ? 0 : loc ? (primeiro ? 0 : 2) : 7, maxL = loc ? 260 : 700;
   while(b + 1 <= fim && b - a < maxF && n + frases[b + 1].length < maxL){ b++; n += frases[b].length + 1; }
   return [a, b];
 }
@@ -713,14 +728,14 @@ function ouvirNuvem(i){
     }
     const lim = []; let tot = 0;
     for(let k2 = g[0]; k2 <= g[1]; k2++){ tot += frases[k2].length + 1; lim.push(tot); }
-    AU._spd = spdG; AU.src = url; AU.defaultPlaybackRate = vel / spdG; AU.playbackRate = vel / spdG;
+    AU._spd = spdG; AU.src = url; AU.defaultPlaybackRate = vel / spdG * (poesia ? 0.92 : 1); AU.playbackRate = vel / spdG * (poesia ? 0.92 : 1);
     AU.ontimeupdate = () => {
       if(meu !== tok || !AU.duration) return;
       const c = AU.currentTime / AU.duration * tot; let k2 = 0;
       while(k2 < lim.length - 1 && c > lim[k2]) k2++;
       if(g[0] + k2 !== idx){ idx = g[0] + k2; if(!faixa) put('pos_' + chave, idx); acender(true); }
     };
-    AU.onended = () => { if(meu !== tok) return; idx = g[1] + 1; if(!faixa) put('pos_' + chave, idx); toca(g[1] + 1); };
+    AU.onended = () => { if(meu !== tok) return; idx = g[1] + 1; if(!faixa) put('pos_' + chave, idx); const pz = pausaV[g[1]] || 0; if(pz) setTimeout(() => { if(meu === tok && tocando) toca(g[1] + 1); }, pz); else toca(g[1] + 1); };
     estado((faixa ? 'Lendo o trecho marcado · ' : 'Lendo · ') + Math.round(100 * idx / frases.length) + '% · ' + String(vel).replace('.', ',') + 'x · ' + voz);
     try{ await AU.play(); }
     catch(e){ if(meu !== tok) return; tocando = false; botaoOuvir(); estado('O navegador bloqueou o som: toque em ▶ Ouvir.'); }
@@ -1164,6 +1179,12 @@ $('ocr-ler').onclick = () => {
 };
 document.addEventListener('keydown', e => { if(e.key === 'Escape'){ if($('liv-ov').classList.contains('on')) ovFecha('liv-ov'); else if($('ocr-ov').classList.contains('on')) $('ocr-fechar').click(); } });
 
+$('b-poesia').setAttribute('aria-pressed', poesia ? 'true' : 'false'); $('b-poesia').classList.toggle('lar', poesia);
+$('b-poesia').onclick = () => {
+  poesia = !poesia; put('poesia', poesia ? '1' : '0'); $('b-poesia').setAttribute('aria-pressed', poesia ? 'true' : 'false'); $('b-poesia').classList.toggle('lar', poesia);
+  const i0 = idx, ch = chave; mostrar(ultTxt); chave = ch;
+  estado(poesia ? 'Modo poesia ligado: cada linha é um verso, com pausa no verso e na estrofe. Cole ou abra o poema em texto, Word ou foto; em PDF as linhas podem já vir juntas.' : 'Modo poesia desligado.');
+};
 marcarVel(); mostrar(EXEMPLO);
 recMostrar(true);   /* ao abrir o Leitor: pergunta qual arquivo abrir (se houver algum guardado) */
 if(synth){ carregarVozes(); if('onvoiceschanged' in synth) synth.addEventListener('voiceschanged', carregarVozes); }
@@ -1172,9 +1193,9 @@ else { estado('Este navegador não lê em voz alta. Use o Microsoft Edge ou o Ch
 if(VOZ_URL) fetch(VOZ_URL, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{"ping":true}'})
   .then(r => r.json()).then(j => { if(j && j.ok && j.ativo){ NUVEM = true; $('b-ouvir').disabled = false; carregarVozes(); if(!tocando) estado(frases.length + ' frases. Vozes Francisca, Antonio e Thalita prontas.'); } })
   .catch(() => {});
-/* PATCH LV-09: instalação das vozes Dora e Alex começada e não terminada = continua sozinha ao abrir a página */
+/* PATCH LV-09: instalação das vozes Dora, Alex, Santa, Clara e Davi começada e não terminada = continua sozinha ao abrir a página */
 if(LOCAL_OK && get('kk_inst') === 'andamento') iniciarLocal().catch(() => {});
-window.__lv = {inst: () => Object.assign({estado: get('kk_inst')}, INST), mostrar: mostrar, lerPdf: lerPdf, frases: () => frases, estado: () => ({idx: idx, tocando: tocando, faixa: faixa, vel: vel, nuvem: NUVEM, audio: AU})};
+window.__lv = {audioDe: (v, t) => audioDe(v, t), inst: () => Object.assign({estado: get('kk_inst')}, INST), mostrar: mostrar, lerPdf: lerPdf, frases: () => frases, estado: () => ({idx: idx, tocando: tocando, faixa: faixa, vel: vel, nuvem: NUVEM, audio: AU})};
 })();
 </script>
 
