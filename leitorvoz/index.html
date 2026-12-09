@@ -152,6 +152,8 @@ body.leitura.barra-oculta #tela-atalho{cursor:pointer}
 #liv-res .li .ab .bt{min-height:36px;padding:0 12px;font-size:14px}
 #liv-res .vaz,#liv-msg{color:#5b6577;padding:8px 6px 12px}
 #liv-msg{padding:0 18px 8px;font-size:14px}
+#liv-web{padding:0 18px 8px;font-size:13.5px;color:#5b6577}#liv-web a{color:#c2410c;font-weight:600}
+#liv-url-r{display:flex;gap:8px;flex-wrap:wrap;padding:8px 18px 0}#liv-url-r input{flex:1;min-width:160px;min-height:42px;border:1px solid #d6dbe4;border-radius:10px;padding:0 10px;font:inherit}
 #ocr-ov .ocr-bts{display:flex;gap:8px;flex-wrap:wrap;padding:0 18px 8px}
 #ocr-prog{padding:0 18px 6px;color:#5b6577;font-size:14px;min-height:20px}
 #ocr-txt{margin:0 18px 12px;min-height:220px;flex:1;border:1px solid #d6dbe4;border-radius:10px;padding:10px;font:16px/1.5 Georgia,serif;resize:vertical}
@@ -177,9 +179,11 @@ body.leitura.barra-oculta #tela-atalho{cursor:pointer}
 <div id="liv-ov" class="ov2" role="dialog" aria-label="Buscar livros"><div class="cx">
   <h3>Buscar livros em PDF ou texto</h3>
   <p class="sub">Aparecem só arquivos PDF (com texto) ou de texto, de livros de acesso livre (Internet Archive e Projeto Gutenberg). Livros recentes protegidos por direitos autorais em geral não estão aqui.</p>
-  <form id="liv-form"><input id="liv-q" type="search" placeholder="Título ou autor (ex.: Dom Casmurro)" autocomplete="off"><select id="liv-idi" aria-label="Idioma"><option value="por">Português</option><option value="">Qualquer idioma</option></select><button class="bt lar" type="submit">Buscar</button></form>
+  <form id="liv-form"><input id="liv-q" type="search" placeholder="Até 5 palavras: título e/ou autor (ex.: Fausto Goethe)" autocomplete="off"><select id="liv-idi" aria-label="Idioma"><option value="por">Português</option><option value="">Qualquer idioma</option></select><button class="bt lar" type="submit">Buscar</button></form>
   <div id="liv-msg" aria-live="polite"></div>
+  <div id="liv-web"></div>
   <div id="liv-res"></div>
+  <div id="liv-url-r"><input id="liv-url" type="url" placeholder="Já tem o link do PDF? Cole aqui" autocomplete="off"><button type="button" id="liv-url-b" class="bt lar">▶ Ouvir deste link</button></div>
   <div class="rodape"><button type="button" id="liv-fechar" class="bt vid2">Fechar</button></div>
 </div></div>
 <div id="ocr-ov" class="ov2" role="dialog" aria-label="Foto para texto"><div class="cx">
@@ -950,16 +954,26 @@ function semLicencaGut(t){
   if(a >= 0){ const ini = t.indexOf('\n', a) + 1; t = t.slice(ini, b > ini ? b : undefined); }
   return t;
 }
-async function buscaIA(q, idi){
-  const termo = q.replace(/["()\\:\[\]{}^~*?!]/g, ' ').replace(/\s+/g, ' ').trim();
-  let query = '(title:(' + termo + ') OR creator:(' + termo + ')) AND mediatype:texts AND (format:"Text PDF" OR format:"DjVuTXT") AND NOT access-restricted-item:true';
-  if(idi) query += ' AND language:(por OR Portuguese)';
-  const url = 'https://archive.org/advancedsearch.php?q=' + encodeURIComponent(query) + '&fl[]=identifier&fl[]=title&fl[]=creator&fl[]=year&sort[]=downloads%20desc&rows=25&output=json';
+const PARADAS = new Set(['de','da','do','das','dos','e','o','a','os','as','um','uma','the','of','and','la','el','le']);
+/* até 5 palavras-chave (título e/ou autor, em qualquer ordem); artigos e "de/da/do" não contam */
+const termos = q => { const t = q.replace(/["()\\:\[\]{}^~*?!]/g, ' ').split(/\s+/).filter(x => x.length > 1 && !PARADAS.has(x.toLowerCase())); return t.slice(0, 5); };
+async function iaConsulta(ts, modo, idi){
+  const campo = t => '(title:(' + t + ') OR creator:(' + t + ') OR subject:(' + t + '))';
+  let query = '(' + ts.map(campo).join(modo === 'e' ? ' AND ' : ' OR ') + ') AND mediatype:texts AND (format:"Text PDF" OR format:"DjVuTXT" OR format:"Additional Text PDF") AND NOT access-restricted-item:true';
+  if(idi) query += ' AND language:(por OR Portuguese OR pt)';
+  const url = 'https://archive.org/advancedsearch.php?q=' + encodeURIComponent(query) + '&fl[]=identifier&fl[]=title&fl[]=creator&fl[]=year&sort[]=downloads%20desc&rows=30&output=json';
   const j = await jget(url);
   return ((j.response || {}).docs || []).map(d => ({fonte: 'ia', id: d.identifier, titulo: um(d.title) || d.identifier, autor: [].concat(d.creator || []).join(', '), ano: um(d.year), pagina: 'https://archive.org/details/' + d.identifier}));
 }
+async function buscaIA(q, idi){
+  const ts = termos(q); if(!ts.length) return [];
+  let r = await iaConsulta(ts, 'e', idi);
+  if(!r.length && ts.length > 1) r = await iaConsulta(ts, 'ou', idi);   /* nada com TODAS as palavras: aceita qualquer uma */
+  return r;
+}
 async function buscaGut(q, idi){
-  const j = await jget('https://gutendex.com/books/?search=' + encodeURIComponent(q) + (idi ? '&languages=pt' : ''));
+  const ts = termos(q); if(!ts.length) return [];
+  const j = await jget('https://gutendex.com/books/?search=' + encodeURIComponent(ts.join(' ')) + (idi ? '&languages=pt' : ''));
   return (j.results || []).map(b => {
     const f = b.formats || {};
     const txt = f['text/plain; charset=utf-8'] || f['text/plain; charset=us-ascii'] || f['text/plain'], pdf = f['application/pdf'];
@@ -968,12 +982,14 @@ async function buscaGut(q, idi){
   }).filter(x => x.arqs.length);
 }
 async function arqsIA(id){
-  const j = await jget('https://archive.org/metadata/' + encodeURIComponent(id));
+  let j = null, ult = null;
+  for(let k = 0; k < 3 && !j; k++){ try{ j = await jget('https://archive.org/metadata/' + encodeURIComponent(id)); }catch(e){ ult = e; await new Promise(r => setTimeout(r, 900)); } }
+  if(!j) throw ult || new Error('sem resposta');
   const fs = (j.files || []).filter(f => f && f.name && !f.private);
   const url = f => 'https://archive.org/download/' + encodeURIComponent(id) + '/' + f.name.split('/').map(encodeURIComponent).join('/');
   const out = [];
   const txt = fs.find(f => f.format === 'DjVuTXT') || fs.find(f => /\.txt$/i.test(f.name) && f.format === 'Text');
-  const pdf = fs.find(f => f.format === 'Text PDF' && /\.pdf$/i.test(f.name));
+  const pdf = fs.find(f => f.format === 'Text PDF' && /\.pdf$/i.test(f.name)) || fs.find(f => f.format === 'Additional Text PDF' && /\.pdf$/i.test(f.name));
   if(txt) out.push({tipo: 'txt', url: url(txt), nome: txt.name, tam: +txt.size || 0});
   if(pdf) out.push({tipo: 'pdf', url: url(pdf), nome: pdf.name, tam: +pdf.size || 0});
   return out;
@@ -984,18 +1000,35 @@ function livDesenha(){
   if(!livLista.length){ alvo.innerHTML = '<p class="vaz">Nenhum PDF ou texto encontrado. Tente outro título, o sobrenome do autor ou “Qualquer idioma”.</p>'; return; }
   alvo.innerHTML = livLista.map((l, i) => '<div class="li" data-i="' + i + '"><b>' + esc(l.titulo) + '</b><small>' + esc([l.autor, l.ano, l.fonte === 'ia' ? 'Internet Archive' : 'Projeto Gutenberg'].filter(Boolean).join(' · ')) + '</small>' +
     '<div class="ab">' + (l.arqs ? l.arqs.map((a, k) => '<button type="button" class="bt lar" data-i="' + i + '" data-k="' + k + '">' + (a.tipo === 'pdf' ? '📄 Ouvir o PDF' : '📝 Ouvir o texto') + (a.tam ? ' (' + tam(a.tam) + ')' : '') + '</button>').join('') :
-    '<button type="button" class="bt vid2" data-i="' + i + '" data-ver="1">Ver arquivos</button>') + '</div></div>').join('');
+    '<button type="button" class="bt vid2" data-i="' + i + '" data-ver="1">' + (l.erroArq ? 'Tentar de novo' : 'Ver arquivos') + '</button>') + '</div></div>').join('');
+}
+function livLinks(q){
+  const c = encodeURIComponent((q || '').trim() + ' filetype:pdf');
+  $('liv-web').innerHTML = q && q.trim() ? 'Não achou o que queria? Procurar PDF na internet: ' +
+    '<a href="https://www.google.com/search?q=' + c + '" target="_blank" rel="noopener">Google</a> · ' +
+    '<a href="https://www.bing.com/search?q=' + c + '" target="_blank" rel="noopener">Bing</a> · ' +
+    '<a href="https://duckduckgo.com/?q=' + c + '" target="_blank" rel="noopener">DuckDuckGo</a>. Ao achar, copie o <b>link do PDF</b> e cole no campo abaixo.' : '';
 }
 async function livBuscar(ev){
   if(ev) ev.preventDefault();
   const q = $('liv-q').value.trim(); if(!q) return;
-  const idi = $('liv-idi').value; livLista = [];
+  let idi = $('liv-idi').value; livLista = []; livLinks(q);
   $('liv-res').innerHTML = ''; $('liv-msg').textContent = 'Buscando…';
-  const [a, g] = await Promise.allSettled([buscaIA(q, idi), buscaGut(q, idi)]);
+  const busca = async i => { const [a, g] = await Promise.allSettled([buscaIA(q, i), buscaGut(q, i)]); return {a, g}; };
+  let {a, g} = await busca(idi), semIdioma = false;
+  const vazio = x => x.a.status === 'fulfilled' && x.g.status === 'fulfilled' && !x.a.value.length && !x.g.value.length;
+  if(idi && vazio({a, g})){ ({a, g} = await busca('')); semIdioma = true; }
   if(a.status === 'fulfilled') livLista = livLista.concat(a.value);
   if(g.status === 'fulfilled') livLista = livLista.concat(g.value);
   const falhas = [a.status === 'rejected' && 'Internet Archive', g.status === 'rejected' && 'Projeto Gutenberg'].filter(Boolean);
-  $('liv-msg').textContent = falhas.length === 2 ? 'Não consegui buscar agora (verifique a internet e tente de novo).' : (falhas.length ? falhas[0] + ' não respondeu; mostrando só a outra fonte.' : livLista.length + ' livro(s) com PDF ou texto.');
+  const pal = termos(q).join(' · ');
+  $('liv-msg').textContent = falhas.length === 2 ? 'Não consegui buscar agora (verifique a internet e tente de novo).' : (falhas.length ? falhas[0] + ' não respondeu; mostrando só a outra fonte. ' : '') + (livLista.length ? 'Palavras: ' + pal + (semIdioma ? ' (nada em português; mostrando qualquer idioma)' : '') + '. Conferindo os arquivos…' : '');
+  livDesenha();
+  /* confere os arquivos de cada livro do Internet Archive e deixa só os que têm PDF com texto ou arquivo de texto */
+  const ia = livLista.filter(l => l.fonte === 'ia').slice(0, 14);
+  await Promise.all(ia.map(async l => { try{ l.arqs = await arqsIA(l.id); }catch(e){ l.erroArq = true; } livDesenha(); }));
+  livLista = livLista.filter(l => !(l.fonte === 'ia' && l.arqs && !l.arqs.length));
+  if(!falhas.length || falhas.length === 1) $('liv-msg').textContent = livLista.length ? livLista.length + ' livro(s) com PDF ou texto. Palavras: ' + pal + (semIdioma ? ' (qualquer idioma)' : '') + '.' : 'Nenhum PDF ou texto livre encontrado para: ' + pal + '. Use os links da internet abaixo.';
   livDesenha();
 }
 /* começa a ler sozinho depois de baixar e guardar (só se o livro tem texto) */
@@ -1022,11 +1055,14 @@ async function livBaixa(l, a){
       for(;;){ const {done, value} = await rd.read(); if(done) break; partes.push(value); rec += value.length; msg('Baixando “' + nome + '”: ' + tam(rec) + (total ? ' de ' + tam(total) : '')); }
     }else{ partes.push(new Uint8Array(await r.arrayBuffer())); }
     const blob = new Blob(partes);
+    const m4 = new Uint8Array(await blob.slice(0, 4).arrayBuffer()); const ehPdf = m4[0] === 0x25 && m4[1] === 0x50 && m4[2] === 0x44 && m4[3] === 0x46;
+    if(ehPdf) a = Object.assign({}, a, {tipo: 'pdf'}); else if(a.tipo === 'pdf') a = Object.assign({}, a, {tipo: 'txt'});
+    const nomeF = nome.replace(/\.(pdf|txt)$/i, '') + (a.tipo === 'pdf' ? '.pdf' : '.txt');
     ovFecha('liv-ov');
-    if(a.tipo === 'pdf'){ await abrir(new File([blob], nome, {type: 'application/pdf'})); livToca(); return; }
+    if(a.tipo === 'pdf'){ await abrir(new File([blob], nomeF, {type: 'application/pdf'})); livToca(); return; }
     let t = limpaLivro(new TextDecoder('utf-8').decode(await blob.arrayBuffer()));
     if(l.fonte === 'gut') t = semLicencaGut(t);
-    parar(true); $('nome-arq').textContent = nome; chave = nome + '_' + blob.size; mostrar(t); recGuardar(nome, t); livToca();
+    parar(true); $('nome-arq').textContent = nomeF; chave = nomeF + '_' + blob.size; mostrar(t); recGuardar(nomeF, t); livToca();
   }catch(e){
     livFalha = {url: a.url, nome};
     $('liv-msg').innerHTML = 'O site do livro não deixa baixar por aqui (' + esc(e.message) + '). Faça em 2 toques:' +
@@ -1040,7 +1076,7 @@ $('liv-res').addEventListener('click', async e => {
   const l = livLista[+b.dataset.i]; if(!l) return;
   if(b.dataset.ver){
     b.disabled = true; b.textContent = 'Procurando arquivos…';
-    try{ l.arqs = await arqsIA(l.id); }catch(err){ l.arqs = []; }
+    try{ l.arqs = await arqsIA(l.id); l.erroArq = false; }catch(err){ l.erroArq = true; $('liv-msg').textContent = 'Não consegui ler a lista de arquivos desse livro agora (rede). Toque em “Tentar de novo”.'; livDesenha(); return; }
     if(!l.arqs.length){ b.closest('.ab').innerHTML = '<small>Sem PDF com texto nem arquivo de texto livre para baixar. <a href="' + esc(l.pagina) + '" target="_blank" rel="noopener">Ver a página do livro</a></small>'; return; }
     livDesenha(); return;
   }
@@ -1052,6 +1088,11 @@ $('liv-msg').addEventListener('click', e => {
   if(b.id === 'liv-b2'){ livAuto = true; ovFecha('liv-ov'); $('arq').click(); }
 });
 $('liv-form').addEventListener('submit', livBuscar);
+$('liv-url-b').onclick = () => {
+  const u = $('liv-url').value.trim(); if(!/^https?:\/\//i.test(u)){ $('liv-msg').textContent = 'Cole o endereço completo do PDF (começa com https://).'; return; }
+  let n = 'livro'; try{ n = decodeURIComponent(new URL(u).pathname.split('/').pop() || 'livro'); }catch(e){}
+  livBaixa({titulo: n.replace(/\.[a-z0-9]{2,4}$/i, '') || 'livro', fonte: 'url'}, {tipo: 'pdf', url: u});
+};
 $('b-livros').onclick = () => { ovAbre('liv-ov'); $('liv-q').focus(); };
 $('liv-fechar').onclick = () => ovFecha('liv-ov');
 $('liv-ov').addEventListener('click', e => { if(e.target === $('liv-ov')) ovFecha('liv-ov'); });
