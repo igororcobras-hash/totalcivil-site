@@ -1008,7 +1008,14 @@ async function livBaixa(l, a){
   const msg = t => { $('liv-msg').textContent = t; estado(t); };
   try{
     msg('Baixando “' + nome + '”…');
-    const r = await fetch(a.url); if(!r.ok) throw new Error('HTTP ' + r.status);
+    /* 1º direto; se o site do livro bloquear (CORS), tenta intermediários públicos, um depois do outro, sem o usuário fazer nada */
+    const rotas = [a.url, 'https://corsproxy.io/?url=' + encodeURIComponent(a.url), 'https://api.allorigins.win/raw?url=' + encodeURIComponent(a.url), 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(a.url)];
+    let r = null, ult = null;
+    for(let k = 0; k < rotas.length && !r; k++){
+      try{ if(k) msg('Site bloqueou o download direto. Tentando outro caminho (' + k + ' de ' + (rotas.length - 1) + ')…'); const x = await fetch(rotas[k]); if(!x.ok) throw new Error('HTTP ' + x.status); r = x; }
+      catch(er){ ult = er; }
+    }
+    if(!r) throw ult || new Error('Failed to fetch');
     const total = +r.headers.get('content-length') || a.tam || 0; const partes = []; let rec = 0;
     if(r.body && r.body.getReader){
       const rd = r.body.getReader();
