@@ -848,7 +848,7 @@ async function abrir(f){
     estado('Erro ao abrir.');
   }
 }
-$('arq').onchange = e => { const f = e.target.files[0]; if(f) abrir(f); e.target.value = ''; };
+$('arq').onchange = e => { const f = e.target.files[0]; if(f){ const auto = livAuto; livAuto = false; abrir(f).then(() => { if(auto) livToca(); }); } e.target.value = ''; };
 document.addEventListener('dragover', e => e.preventDefault());
 document.addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if(f) abrir(f); });
 /* ---------- PATCH LV-04: tela cheia ---------- */
@@ -978,7 +978,7 @@ async function arqsIA(id){
   if(pdf) out.push({tipo: 'pdf', url: url(pdf), nome: pdf.name, tam: +pdf.size || 0});
   return out;
 }
-let livLista = [];
+let livLista = [], livFalha = null, livAuto = false;
 function livDesenha(){
   const alvo = $('liv-res');
   if(!livLista.length){ alvo.innerHTML = '<p class="vaz">Nenhum PDF ou texto encontrado. Tente outro título, o sobrenome do autor ou “Qualquer idioma”.</p>'; return; }
@@ -1021,8 +1021,11 @@ async function livBaixa(l, a){
     if(l.fonte === 'gut') t = semLicencaGut(t);
     parar(true); $('nome-arq').textContent = nome; chave = nome + '_' + blob.size; mostrar(t); recGuardar(nome, t); livToca();
   }catch(e){
-    $('liv-msg').innerHTML = 'O navegador não deixou baixar direto deste site (' + esc(e.message) + '). <a href="' + esc(a.url) + '" target="_blank" rel="noopener">Abrir o arquivo numa nova aba</a>, salve-o e use <b>📂 Abrir PDF ou Word</b>.';
-    estado('Não consegui baixar o livro.');
+    livFalha = {url: a.url, nome};
+    $('liv-msg').innerHTML = 'O site do livro não deixa baixar por aqui (' + esc(e.message) + '). Faça em 2 toques:' +
+      '<div class="ab" style="margin-top:8px"><button type="button" class="bt lar" id="liv-b1">⬇ 1. Baixar o arquivo</button><button type="button" class="bt vid2" id="liv-b2">📂 2. Escolher o arquivo baixado</button></div>' +
+      '<small style="display:block;margin-top:6px">Depois de baixar, volte aqui e toque em “Escolher”: o arquivo está em Downloads e o livro já começa a ser lido.</small>';
+    estado('Baixe o arquivo e escolha-o em seguida.');
   }
 }
 $('liv-res').addEventListener('click', async e => {
@@ -1035,6 +1038,11 @@ $('liv-res').addEventListener('click', async e => {
     livDesenha(); return;
   }
   livBaixa(l, l.arqs[+b.dataset.k]);
+});
+$('liv-msg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if(!b || !livFalha) return;
+  if(b.id === 'liv-b1'){ const a = document.createElement('a'); a.href = livFalha.url; a.download = livFalha.nome; a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); $('liv-b2').classList.add('lar'); estado('Baixando… quando terminar, toque em “2. Escolher o arquivo baixado”.'); }
+  if(b.id === 'liv-b2'){ livAuto = true; ovFecha('liv-ov'); $('arq').click(); }
 });
 $('liv-form').addEventListener('submit', livBuscar);
 $('b-livros').onclick = () => { ovAbre('liv-ov'); $('liv-q').focus(); };
