@@ -998,7 +998,10 @@ async function livBuscar(ev){
   $('liv-msg').textContent = falhas.length === 2 ? 'Não consegui buscar agora (verifique a internet e tente de novo).' : (falhas.length ? falhas[0] + ' não respondeu; mostrando só a outra fonte.' : livLista.length + ' livro(s) com PDF ou texto.');
   livDesenha();
 }
+/* começa a ler sozinho depois de baixar e guardar (só se o livro tem texto) */
+function livToca(){ try{ if(frases.length > 1 && !tocando) ouvirDe(idx); }catch(e){ estado('Livro aberto. Toque em ▶ Ouvir.'); } }
 async function livBaixa(l, a){
+  destravaAudio();
   const ext = a.tipo === 'pdf' ? '.pdf' : '.txt';
   const nome = (l.titulo.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'livro') + ext;
   if(a.tam > 60 * 1048576 && !confirm('Este arquivo é grande (' + tam(a.tam) + '). Se houver a versão “texto”, ela é bem mais rápida. Baixar mesmo assim?')) return;
@@ -1013,10 +1016,10 @@ async function livBaixa(l, a){
     }else{ partes.push(new Uint8Array(await r.arrayBuffer())); }
     const blob = new Blob(partes);
     ovFecha('liv-ov');
-    if(a.tipo === 'pdf') return abrir(new File([blob], nome, {type: 'application/pdf'}));
+    if(a.tipo === 'pdf'){ await abrir(new File([blob], nome, {type: 'application/pdf'})); livToca(); return; }
     let t = limpaLivro(new TextDecoder('utf-8').decode(await blob.arrayBuffer()));
     if(l.fonte === 'gut') t = semLicencaGut(t);
-    parar(true); $('nome-arq').textContent = nome; chave = nome + '_' + blob.size; mostrar(t); recGuardar(nome, t);
+    parar(true); $('nome-arq').textContent = nome; chave = nome + '_' + blob.size; mostrar(t); recGuardar(nome, t); livToca();
   }catch(e){
     $('liv-msg').innerHTML = 'O navegador não deixou baixar direto deste site (' + esc(e.message) + '). <a href="' + esc(a.url) + '" target="_blank" rel="noopener">Abrir o arquivo numa nova aba</a>, salve-o e use <b>📂 Abrir PDF ou Word</b>.';
     estado('Não consegui baixar o livro.');
