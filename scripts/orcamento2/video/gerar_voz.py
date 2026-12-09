@@ -21,12 +21,15 @@ CENAS = [
  (F, "Na proposta, o Desconto Linear aplica o mesmo percentual em todos os preços unitários, ou calcula o percentual a partir do valor total desejado. Os valores são truncados em duas casas, sem diferença de centavos. As composições são ajustadas para a exequibilidade: a mão de obra mantém o preço e muda a produtividade, e o mesmo insumo tem o mesmo preço em todas as composições."),
  (A, "Terminado o orçamento, exporto em Excel, com ou sem as composições, em Word e em P-D-F, com o cabeçalho e o rodapé da empresa. Também gero o cronograma físico-financeiro, e o orçamento fica salvo com histórico de versões e backup automático."),
  (F, "Do modelo à proposta, em um só programa. Orçamento de Obras V dois, no Total Civil, ponto com, ponto bê erre."),
+ (F, "Os bancos se atualizam todo mês. No Sinapi e no S-C-O, o programa já traz o mês mais recente do site, e eu escolho outro mês no seletor ou volto ao banco embutido. Também posso importar o arquivo oficial: a planilha mensal do Sinapi, em X-L-S-X, ou o arquivo mensal do S-C-O, onerado ou desonerado. Na Emop, que é licenciada, importo os arquivos da minha assinatura, em D-B-F ou X-L-S-X, e o programa passa a usar os preços do mês."),
 ]
 
 async def main():
     os.makedirs("audio", exist_ok=True)
     for i, (voz, texto) in enumerate(CENAS, 1):
         arq = f"audio/cena{i:02d}.mp3"
+        if os.path.exists(arq) and os.path.getsize(arq) > 5000:
+            continue
         for tentativa in range(1, 5):
             try:
                 await edge_tts.Communicate(texto, voz).save(arq)
