@@ -33,8 +33,13 @@ s = trocar(s, "fetch('dados/modelos.json'", "fetch('/orcamento/dados/modelos.jso
 
 bloco = ('\n<!-- ==================== ORÇAMENTO DE OBRAS V2 (ORC2-01) — casca: scripts/orcamento2 ==================== -->\n'
          '<style id="v2-css">\n' + ler(os.path.join(AQUI, 'v2.css')) + '</style>\n'
+         '<script id="v2-timbre">\n' + ler(os.path.join(AQUI, 'timbres.js')) + '\n</script>\n'
          '<script id="v2-js">\n' + ler(os.path.join(AQUI, 'v2.js')) + '</script>\n'
-         '<!-- FIM ORÇAMENTO DE OBRAS V2 -->\n')
+         '<!-- FIM ORÇAMENTO DE OBRAS V2 -->\n'
+         # blocos próprios do V2 (antes estavam só no orcamento2/index.html e se perderiam no build)
+         '<script>\n' + ler(os.path.join(AQUI, 'desconto.js')) + '\n</script>\n'
+         '<script id="v2-lic">\n' + ler(os.path.join(AQUI, 'licitacoes.js')) + '\n</script>\n'
+         '<script id="v2-pdf">\n' + ler(os.path.join(AQUI, 'pdfplanilha.js')) + '\n</script>\n')
 marca = '<script src="/estado-pagina.js"'
 s = trocar(s, marca, bloco + marca)
 

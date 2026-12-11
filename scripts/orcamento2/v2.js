@@ -22,6 +22,9 @@
 
   /* ---------- ícones (linha, 24×24) ---------- */
   var IC = {
+    lupa:'<circle cx="11" cy="11" r="6.5"/><path d="m16 16 5 5M8.5 11h5M11 8.5v5"/>',
+    tag:'<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/>',
+    pdfx:'<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12l6 6M15 12l-6 6"/>',
     casa:'<path d="M3 21h18M5 21V10l7-6 7 6v11"/><path d="M9.5 21v-6h5v6"/>',
     novo:'<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M12 11v6M9 14h6"/>',
     salvar:'<path d="M5 3h12l3 3v15H5z"/><path d="M8 3v6h8V3M8 21v-7h8v7"/>',
@@ -275,6 +278,8 @@
       tile('backup', 'Backup XLSX', $('fileBackupXLSX') && $('fileBackupXLSX').closest('label'), 'Reabrir um orçamento exportado em XLSX'),
       tile('relatorio', 'Relatório da última importação', $('btnRelImport'))
     ]));
+    add('importar', grupo('Planilha em PDF', [tileFn('pdfx', 'PDF → Excel / orçamento', function(){ if(window.orc2PdfPlanilha) window.orc2PdfPlanilha(); }, 'Converter a planilha de um PDF em Excel, levar para o orçamento para editar ou dar desconto', 'dest')]));
+    add('importar', grupo('Licitações', [tileFn('lupa', 'Buscar licitações', function(){ if(window.orc2BuscarLicitacoes) window.orc2BuscarLicitacoes(); }, 'Licitações abertas no PNCP (oficial e gratuito): estado, região, município, modalidade e tipo de obra', 'dest')]));
     add('importar', grupo('Arquivo do mês dos bancos', [
       tile('emop', 'EMOP', porTexto('Atualizar EMOP', bE), 'EMOP (XLSX ou DBF da sua assinatura)'),
       tile('sinapi', 'SINAPI', porTexto('Atualizar SINAPI', bS), 'SINAPI (XLSX oficial mensal)'),
@@ -294,6 +299,11 @@
       tile('timbre', 'Cabeçalho e rodapé', $('btnCabecalhoRel'), 'Timbre da empresa, logotipo e rodapé do relatório'),
       tile('word', 'Word', $('btnWordRel')),
       tile('pdf', 'PDF', $('btnPdfRel'))
+    ]));
+    add('exportar', grupo('Timbre (modelo da empresa)', [window.orc2Timbre ? window.orc2Timbre.painel() : null]));
+    add('exportar', grupo('Proposta de preços', [
+      tileFn('tag', 'Desconto', function(){ if(window.abrirDescontoLinear) window.abrirDescontoLinear(); }, 'Desconto linear ou por pesquisa de mercado na região, com planilha e composições ajustadas', 'dest'),
+      tileFn('pdfx', 'PDF → Excel com desconto', function(){ if(window.orc2PdfPlanilha) window.orc2PdfPlanilha(); }, 'Ler a planilha do edital em PDF e baixar o Excel da proposta com desconto linear')
     ]));
     add('exportar', grupo('Cronograma', [tileTardio('crono', 'Cronograma', 'btnCronoTopo', 'O cronograma sai como aba no Excel')]));
 
