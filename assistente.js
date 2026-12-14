@@ -110,7 +110,8 @@
   var PAPEIS = function () { return window.TC_ASSIST_PAPEIS || ''; };
   var REGRAS_RAG = '\n- Use os TRECHOS DA BASE como fonte principal e cite-os como [1], [2]… no fim da frase que os usa. Se os trechos não respondem, diga com clareza que não está na sua base e onde conferir; não invente artigo, valor, código ou acórdão.\n' +
     '- Os valores em RESULTADOS DO PROGRAMA foram calculados pelo programa: use-os como estão e não refaça contas com outros números.\n' +
-    '- Itens marcados [CONFERIR] nos trechos não foram conferidos na fonte: avise quando usar.';
+    '- Itens marcados [CONFERIR] nos trechos não foram conferidos na fonte: avise quando usar.\n' +
+    '- Quando indicar onde conferir, use SÓ sites oficiais: planalto.gov.br, in.gov.br (Diário Oficial da União), gov.br (Compras, CAIXA/SINAPI, DNIT/SICRO, IBGE), tcu.gov.br, camara.leg.br, senado.leg.br, tcerj.tc.br, rj.gov.br (EMOP), rio.rj.gov.br (SCO), riodasostras.rj.gov.br, pncp.gov.br. Nunca indique blog, fórum ou site comercial como fonte de lei.';
   function pacoteRAG(q, curto) {
     var tr = buscar(q, curto ? 3 : 5), fr = ferParaPergunta(q), ctx = contexto();
     var u = '';
@@ -126,6 +127,55 @@
     if (P.fr.length) h += P.fr.map(function (x) { return '**' + x.f.nome + '** (calculado pelo programa)\n' + x.r; }).join('\n\n') + '\n\n';
     if (P.tr.length) h += '**O que a base diz:**\n' + P.tr.slice(0, 3).map(function (t, i) { return '[' + (i + 1) + '] **' + t.titulo + '**\n' + t.texto; }).join('\n\n');
     return h || 'Não achei nada sobre isso na base nem nas ferramentas do programa.';
+  }
+  /* RAG-02: filtro sem IA — toda lei, decreto, súmula, acórdão e artigo citado tem de estar na base;
+     link só de site oficial */
+  var OFICIAIS = /(^|\.)(gov\.br|leg\.br|jus\.br|mp\.br|tc\.br|tcu\.gov\.br)$/i;
+  var CIT_IDX = null;
+  function citIndice() {
+    if (CIT_IDX && CIT_IDX.B === (IDX && IDX.B)) return CIT_IDX;
+    var txt = norm(((IDX && IDX.B && IDX.B.trechos) || []).map(function (t) { return t.titulo + ' ' + t.texto; }).join(' \n '));
+    var arts = {};
+    (txt.match(/arts?\.?\s*[\d][\d\s,ºoª°§e a-]*/g) || []).forEach(function (m) { (m.match(/\d+/g) || []).forEach(function (n) { arts[+n] = 1; }); });
+    return (CIT_IDX = { B: IDX && IDX.B, txt: txt.replace(/(\d)\.(\d)/g, '$1$2'), arts: arts });
+  }
+  function conferirCitacoes(resp, extra) {
+    if (!IDX) return null;
+    var C = citIndice(), r = norm(resp), base = C.txt + ' ' + norm(extra || '').replace(/(\d)\.(\d)/g, '$1$2'), ok = [], nao = [], visto = {};
+    var re = /\b(lei complementar|lei|decreto|sumula|acordao|resolucao|instrucao normativa|portaria)\s*(?:federal\s*|municipal\s*|tcu\s*|n[ºo°.]*\s*)*(\d[\d.]*(?:\/\d{2,4})?)/g, m;
+    while ((m = re.exec(r))) {
+      var num = m[2].replace(/\./g, '').replace(/\/$/, ''), so = num.split('/')[0], k = m[1] + ' ' + num;
+      if (visto[k]) continue; visto[k] = 1;
+      (base.indexOf(so) >= 0 ? ok : nao).push(m[1].replace(/^./, function (c) { return c.toUpperCase(); }) + ' ' + m[2]);
+    }
+    var ra = /\barts?\.?\s*(\d+)/g;
+    while ((m = ra.exec(r))) { var a = +m[1], ka = 'art ' + a; if (visto[ka]) continue; visto[ka] = 1; (C.arts[a] || base.indexOf('art ' + a) >= 0 || base.indexOf('art. ' + a) >= 0 ? ok : nao).push('art. ' + a); }
+    var links = (resp.match(/https?:\/\/[^\s)<>"\]]+/g) || []).filter(function (u) { try { return !OFICIAIS.test(new URL(u).hostname); } catch (e) { return true; } });
+    return { ok: ok, nao: nao, links: links };
+  }
+  function citHtml(c) {
+    if (!c || (!c.ok.length && !c.nao.length && !c.links.length)) return '';
+    var h = '<div class="tca-cit">';
+    if (c.ok.length) h += '<div class="ok">✔ Conferido na base: ' + esc(c.ok.slice(0, 12).join(', ')) + '</div>';
+    if (c.nao.length) h += '<div class="nao">⚠ Não está na base (pode estar errado ou inventado — confira no texto oficial, planalto.gov.br / tcu.gov.br): ' + esc(c.nao.join(', ')) + '</div>';
+    if (c.links.length) h += '<div class="nao">⚠ Link que não é de site oficial (ignore): ' + esc(c.links.join(' ')) + '</div>';
+    return h + '</div>';
+  }
+  /* 2ª IA automática: outra IA revisa (engenheiro e advogado revisores) e devolve a resposta final corrigida */
+  function revisarAuto(q, P, r, esp) {
+    return disponiveis().then(function (l) {
+      l = l.filter(function (x) { return x !== r.quem; });
+      if (!l.length) return null;
+      esp.innerHTML = fmt(r.t) + '<div class="tca-aviso">Conferindo com outra IA (' + esc(NOMES[l[0]]) + ')…</div>';
+      var pedido = 'Você é o REVISOR (engenheiro de custos e advogado de licitações). Outra IA respondeu à PERGUNTA usando só os TRECHOS e RESULTADOS abaixo. ' +
+        'Confira cada afirmação, número, lei e artigo contra os TRECHOS e RESULTADOS. Corrija o que estiver errado e retire o que não tiver apoio neles. ' +
+        'Devolva SÓ a RESPOSTA FINAL completa e corrigida (mesmo formato, com as citações [n]), sem comentar a revisão. Se estiver tudo certo, devolva a resposta igual.\n\n' +
+        P.user.replace(/\nResponda em português do Brasil\.$/, '') + '\n\nRESPOSTA A REVISAR:\n' + r.t.slice(0, 5000);
+      return emCadeia(l, pedido, esp, r.quem).then(function (r2) {
+        var t2 = String(r2.t || '').trim();
+        return t2.length > 40 ? { t: t2, quem: r.quem, rev: r2.quem } : null;
+      }, function () { return null; });
+    });
   }
   function fontesHtml(tr) {
     if (!tr || !tr.length) return '';
@@ -381,9 +431,10 @@
     if (/Failed to fetch|NetworkError|Load failed/i.test(m) && !/·/.test(m)) m = 'Não consegui falar com o serviço gratuito de IA (sem internet ou serviço fora do ar). Tente de novo daqui a pouco.';
     return m;
   }
-  function rodape(quem, q, resp, box) {
+  function rodape(quem, q, resp, box, info) {
     var d = document.createElement('div'); d.className = 'tca-rod';
-    d.innerHTML = 'Respondido por: ' + esc(NOMES[quem] || quem) + ' <button type="button">🔎 Segunda opinião</button>';
+    var rv = info && info.rev ? ' · conferido e corrigido por: ' + esc(NOMES[info.rev] || info.rev) : (info && info.semRev ? ' · sem 2ª IA disponível agora (use 🔎 Segunda opinião ou conecte o Puter)' : '');
+    d.innerHTML = 'Respondido por: ' + esc(NOMES[quem] || quem) + rv + ' <button type="button">🔎 Segunda opinião</button>';
     d.querySelector('button').onclick = function () { segunda(q, resp, quem, box, this); };
     box.appendChild(d);
   }
@@ -408,7 +459,12 @@
       if (BASE) P0 = pacoteRAG(q, false);
       return disponiveis();
     }).then(function (l) { return emCadeia(l, q, esp); }).then(function (r) {
-      esp.innerHTML = fmt(r.t) + (P0 ? fontesHtml(P0.tr) : ''); rodape(r.quem, q, r.t, esp);
+      if (!P0 || window.TC_ASSIST_SEM_REVISAO) return r;
+      return revisarAuto(q, P0, r, esp).then(function (r2) { if (r2) return r2; r.semRev = true; return r; }, function () { r.semRev = true; return r; });
+    }).then(function (r) {
+      var extra = P0 ? P0.fr.map(function (x) { return x.r; }).join(' ') : '';
+      esp.innerHTML = fmt(r.t) + (P0 ? citHtml(conferirCitacoes(r.t, extra)) + fontesHtml(P0.tr) : '');
+      rodape(r.quem, q, r.t, esp, r);
       hist.push({ r: 'user', t: q }, { r: 'assistant', t: r.t });
     }).catch(function (e) {
       if (P0 && (P0.tr.length || P0.fr.length)) {
@@ -471,6 +527,7 @@
       '.tca-ias{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:6px 10px;border-bottom:1px solid #eee;font-size:11px;color:#556}.tca-ias i{font-style:normal;background:#eef1f5;border-radius:6px;padding:1px 6px}.tca-ias button{font-size:11px;border:1px solid #b8410e;color:#b8410e;background:#fff;border-radius:6px;padding:1px 6px;cursor:pointer}' +
       '.tca-at{display:flex;flex-wrap:wrap;gap:4px;padding:6px 10px;border-bottom:1px solid #eee}.tca-at button{font-size:11px;border:1px solid #1a2a44;color:#1a2a44;background:#f4f6fa;border-radius:12px;padding:2px 8px;cursor:pointer}' +
       '.tca-fon{margin-top:6px;font-size:12px}.tca-fon summary{cursor:pointer;color:#445}.tca-fon div{margin:6px 0;padding:6px;background:#fff;border:1px solid #e4e7ec;border-radius:6px}.tca-aviso{font-size:12px;color:#8a4b00;margin-bottom:6px}' +
+      '.tca-cit{margin-top:6px;font-size:12px}.tca-cit .ok{color:#166534}.tca-cit .nao{color:#9a3412;font-weight:600}' +
       '#tca.tca-larga{width:min(520px,calc(100vw - 32px));height:min(640px,78vh)}' +
       '@media print{#tca-bt,#tca{display:none!important}}';
     document.head.appendChild(css);
