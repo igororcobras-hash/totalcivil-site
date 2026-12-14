@@ -35,6 +35,8 @@ const FORA_DO_SITE = new Set(['.git', '.github', 'scripts', 'node_modules', 'fir
 const RAIZ = path.resolve(__dirname, '..', '..');
 /* texto dos especialistas para o assistente gratuito (sempre igual ao .claude/agents/) */
 try { require('../assistente/montar-especialistas.js')(); } catch (e) { console.log('assistente-especialistas.js:', e.message); }
+/* base de conhecimento dos especialistas (busca local): engenharia/base/<programa>/ → /assistente-base/<programa>.js */
+try { console.log('assistente-base:', JSON.stringify(require('../assistente/montar-base.js')())); } catch (e) { console.log('assistente-base:', e.message); }
 const saida = path.resolve(process.argv[2] || '_site');
 const enviar = process.argv.includes('--enviar');
 

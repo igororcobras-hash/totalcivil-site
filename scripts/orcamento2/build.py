@@ -39,7 +39,10 @@ bloco = ('\n<!-- ==================== ORÇAMENTO DE OBRAS V2 (ORC2-01) — casca
          # blocos próprios do V2 (antes estavam só no orcamento2/index.html e se perderiam no build)
          '<script>\n' + ler(os.path.join(AQUI, 'desconto.js')) + '\n</script>\n'
          '<script id="v2-lic">\n' + ler(os.path.join(AQUI, 'licitacoes.js')) + '\n</script>\n'
-         '<script id="v2-pdf">\n' + ler(os.path.join(AQUI, 'pdfplanilha.js')) + '\n</script>\n')
+         '<script id="v2-pdf">\n' + ler(os.path.join(AQUI, 'pdfplanilha.js')) + '\n</script>\n'
+         # ORC2-ESP-01: especialista (engenheiro + advogado) com base de conhecimento e ferramentas
+         '<script id="v2-esp">\n' + ler(os.path.join(AQUI, 'especialista.js')) + '\n</script>\n'
+         '<script src="/assistente.js" data-programa="orcamento2" data-base="orcamento" data-titulo="Especialista em Orçamento" data-evento="tc-orc-pronto" defer></script>\n')
 marca = '<script src="/estado-pagina.js"'
 s = trocar(s, marca, bloco + marca)
 

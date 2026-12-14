@@ -31,6 +31,7 @@
     pasta:'<path d="M3 6h6l2 2h10v11H3z"/><path d="M3 11h18"/>',
     relogio:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
     backup:'<path d="M3 6h6l2 2h10v11H3z"/><path d="M12 11v6M9.5 14.5 12 17l2.5-2.5"/>',
+    esp:'<path d="M4 5h16v10H9l-4 4v-4H4z"/><path d="M12 7.5v5M9 9h6M9.6 9l-1.3 2.4h2.6zM14.4 9l-1.3 2.4h2.6z"/>',
     guia:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.8h6V4M8.5 10l1.6 1.6 3-3M8.5 16l1.6 1.6 3-3M15 11h1.5M15 17h1.5"/>',
     modelos:'<path d="M4 5h4v15H4zM8 5h4v15H8zM13.2 6.2l3.8-1 3.6 13.6-3.8 1z"/>',
     titulo:'<path d="M4 6h16M4 6v0M4 11h10M4 16h16M4 21h10"/><path d="M19 9.5v5M16.5 12h5"/>',
@@ -143,6 +144,11 @@
     V.tiles.push(b);
     return b;
   }
+  /* ORC2-ESP-01: abre a janela do especialista (assistente.js com data-base="orcamento") */
+  function abrirEspecialista(){
+    if(window.TCAssist && window.TCAssist.abrir) window.TCAssist.abrir();
+    else alert('O Especialista em Orçamento abre depois que você entra com o seu login. Se já entrou, recarregue a página (Ctrl+Shift+R).');
+  }
   function tileFn(ic, rot, fn, dica, cls){
     var b = el('button', 'v2-t' + (cls ? ' ' + cls : ''), svg(ic) + '<span>' + esc(rot) + '</span>');
     b.type = 'button'; b.__v2 = true; b.title = dica || rot; b.onclick = fn; return b;
@@ -228,6 +234,7 @@
     if(rowCalc){ var c2 = caixa(); emprestar(rowCalc, c2); add('obra', grupo('Cálculo dos valores', [c2])); }
     add('obra', grupo('Ajuda', [
       tileTardio('guia', 'Auxílio de preenchimento', 'btnAuxilioTopo', 'Percorre cada campo com dicas, limites e referências de normas'),
+      tileFn('esp', 'Especialista (engenheiro + advogado)', abrirEspecialista, 'Pergunte sobre orçamento, BDI, bancos e Lei 14.133; confere o orçamento aberto', 'dest'),
     ]));
 
     /* 2 — Bancos de preços */
@@ -265,6 +272,7 @@
       tile('abc', 'ABC de serviços', porOnclick('abrirCurvaABC_Codigos()'), 'Curva ABC por código de serviço'),
       tile('insumos', 'ABC de insumos', porOnclick('abrirCurvaABC_Insumos()'))
     ]));
+    add('cotar', grupo('Especialista', [tileFn('esp', 'Engenheiro + advogado', abrirEspecialista, 'Conferir o orçamento, curva ABC, BDI × TCU, limites da proposta e dúvidas da Lei 14.133', 'dest')]));
     add('cotar', grupo('Preços', [tile('balanca', 'Onerado × desonerado', $('btnCompararOnera'))]));
 
     /* 5 — Cronograma e modelos */
