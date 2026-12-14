@@ -135,6 +135,82 @@
     return o.join('\n');
   }
 
+  /* ===== Administração local (ORC2-ESP-03): TCU 2622/2013 (% no custo direto) + EMOP 05.100.0900 até 5 % ===== */
+  var TCU_AL = [
+    ['Construção de edifícios', 3.49, 6.23, 8.87],
+    ['Rodovias e ferrovias', 1.98, 6.99, 10.68],
+    ['Redes de água, esgoto e correlatas', 4.13, 7.64, 10.89],
+    ['Estações e redes de energia elétrica', 1.85, 5.05, 7.45],
+    ['Obras portuárias, marítimas e fluviais', 6.23, 7.48, 9.09]
+  ];
+  var RE_AL = /ADMINISTRA[CÇ][AÃ]O\s+LOCAL|\bADM\.?\s+LOCAL/i;
+  var RE_EQ = /ENGENHEIR|MESTRE\s+DE\s+OBRA|ENCARREGADO|ALMOXARIF|APONTADOR|\bVIGIA|T[EÉ]CNICO\s+(DE\s+)?(EDIFICA|SEGURAN|N[IÍ]VEL)/i;
+  function ehUR(l) { return /05\.100\.0900/.test(String(l.codigo || '')) || /UNID(ADE)?\.?\s*REF.*COMPL.*ADM/i.test(String(l.descr || '')); }
+  function cents(l) { return Math.round(t2(num(l.qtd) * num(l.custo)) * 100); }
+  function adminLocal() {
+    var A = itens(); if (!A.some(function (x) { return x.tipo === 'ITEM'; })) return 'O orçamento aberto não tem itens.';
+    var grupo = [], dentro = false, titulos = [];
+    A.forEach(function (x) {
+      if (x.tipo === 'TITULO') { dentro = RE_AL.test(String(x.titulo || x.descr || '')); if (dentro) titulos.push(String(x.titulo || x.descr)); return; }
+      if (x.tipo !== 'ITEM') return;
+      if (dentro || RE_AL.test(String(x.descr || ''))) grupo.push(x);
+    });
+    var T = totais(), o = [], ok = [];
+    function lin(l) { return (l.codigo || '(sem código)') + ' — ' + String(l.descr || '').slice(0, 55); }
+    var equipeFora = T.L.filter(function (l) { return grupo.indexOf(l) < 0 && RE_EQ.test(String(l.descr || '')); });
+    if (!grupo.length) {
+      o.push('• Não achei grupo de ADMINISTRAÇÃO LOCAL (título ou item com esse nome). A administração local é custo direto e deve estar na planilha com equipe e meios dimensionados (Acórdão TCU 2622/2013); se ela foi posta no BDI, retire do BDI e orce como itens.');
+      if (equipeFora.length) o.push('• Há equipe técnica fora de um grupo de administração local (' + equipeFora.length + '): ' + equipeFora.slice(0, 6).map(lin).join('; ') + '. Junte num título "ADMINISTRAÇÃO LOCAL".');
+      return 'Administração local:\n' + o.join('\n');
+    }
+    var cAL = grupo.reduce(function (s, l) { return s + cents(l); }, 0);
+    var cTot = Math.round(T.sem * 100);
+    var pct = cTot ? cAL / cTot * 100 : 0;
+    o.push('Grupo de administração local: ' + grupo.length + ' item(ns)' + (titulos.length ? ' (título: ' + titulos.slice(0, 2).join('; ') + ')' : '') + ' = ' + R(cAL / 100) + ' sem BDI, ' + P(pct) + ' do custo direto total (' + R(cTot / 100) + ').');
+    var dentroF = TCU_AL.filter(function (f) { return pct >= f[1] && pct <= f[3]; }).map(function (f) { return f[0]; });
+    o.push(dentroF.length ? '• Dentro da faixa do TCU (1º–3º quartil) para: ' + dentroF.join('; ') + '. Confira se é o tipo da sua obra.' :
+      '• FORA de todas as faixas do TCU para administração local no custo direto — justifique no processo (porte, prazo, local, obra dispersa) ou revise a equipe.');
+    o.push('  Faixas TCU (1º quartil / médio / 3º quartil): ' + TCU_AL.map(function (f) { return f[0] + ' ' + P(f[1]) + ' / ' + P(f[2]) + ' / ' + P(f[3]); }).join('; ') + '. São referência de conferência, não percentual para calcular.');
+    /* unidade genérica / percentual */
+    var gen = grupo.filter(function (l) { return /^(vb|verba|gl|glob|global|cj|conj|%)\.?$/i.test(String(l.unid || '').trim()); });
+    if (gen.length) o.push('• ERRO — administração local em verba/global/% sem composição (' + gen.length + '): ' + gen.map(lin).join('; ') + '. Súmula TCU 258: detalhe a equipe e os meios por mês ou hora.');
+    /* equipe */
+    var eq = grupo.filter(function (l) { return RE_EQ.test(String(l.descr || '')); });
+    var eng = eq.filter(function (l) { return /ENGENHEIR/i.test(String(l.descr || '')); });
+    var mest = eq.filter(function (l) { return /MESTRE|ENCARREGADO/i.test(String(l.descr || '')); });
+    if (!eq.length) o.push('• Nenhum profissional de equipe técnica no grupo (engenheiro, mestre/encarregado…). Confira se a administração local está dimensionada.');
+    else {
+      ok.push('Equipe no grupo: ' + eq.map(function (l) { return String(l.descr || '').slice(0, 40) + ' (' + String(num(l.qtd)).replace('.', ',') + ' ' + (l.unid || '') + ')'; }).join('; ') + '.');
+      if (!eng.length) o.push('• Sem engenheiro na administração local: a obra precisa de responsável técnico; avalie engenheiro parcial (fração do mês).');
+      if (!mest.length) o.push('• Sem mestre de obras ou encarregado geral: é o profissional de tempo integral usual no canteiro.');
+      var horaMes = {}; eq.forEach(function (l) { var k = String(l.descr || '').replace(/\(.*?\)/g, '').replace(/COM ENCARGOS.*$/i, '').trim().slice(0, 30); var u = String(l.unid || '').toLowerCase(); (horaMes[k] = horaMes[k] || {})[/^h/.test(u) ? 'h' : (/m[eê]s/.test(u) ? 'mes' : 'outro')] = 1; });
+      var mix = Object.keys(horaMes).filter(function (k) { return horaMes[k].h && horaMes[k].mes; });
+      if (mix.length) o.push('• Mesmo profissional por hora E por mês: ' + mix.join('; ') + '. Confira se não está pago duas vezes.');
+    }
+    if (equipeFora.length) o.push('• Equipe técnica fora do grupo de administração local (' + equipeFora.length + '): ' + equipeFora.slice(0, 6).map(lin).join('; ') + '. Se for da administração da obra, mova para o grupo.');
+    /* EMOP 05.100.0900 (UR) até 5 % dos itens listados */
+    var ur = grupo.filter(ehUR), urFora = T.L.filter(function (l) { return ehUR(l) && grupo.indexOf(l) < 0; });
+    if (urFora.length) o.push('• Item 05.100.0900 (UR) fora do grupo de administração local: ' + urFora.map(lin).join('; ') + '.');
+    var todosUR = ur.concat(urFora);
+    if (todosUR.length) {
+      var cListados = grupo.filter(function (l) { return !ehUR(l); }).reduce(function (s, l) { return s + cents(l); }, 0);
+      var cUR = todosUR.reduce(function (s, l) { return s + cents(l); }, 0);
+      var lim = Math.floor(cListados * 5 / 100);
+      var pUR = cListados ? cUR / cListados * 100 : 0;
+      var precoUR = num(todosUR[0].custo);
+      var qMax = precoUR > 0 ? Math.floor(lim / 100 / precoUR * 100) / 100 : 0;
+      var txt = 'EMOP 05.100.0900 (UR, despesas de consumo do canteiro): ' + R(cUR / 100) + ' = ' + P(pUR) + ' dos itens listados da administração local (' + R(cListados / 100) + '). Limite de 5 % = ' + R(lim / 100) + (precoUR > 0 ? ' → no máximo ' + String(qMax).replace('.', ',') + ' UR a ' + R(precoUR) : '') + '.';
+      if (cUR > lim) o.push('• ACIMA DO LIMITE — ' + txt + ' Acima de 5 % a EMOP exige comprovação; reduza a quantidade de UR ou junte a comprovação. Lembre: a base é só a mão de obra e os veículos listados, não o total da obra.');
+      else ok.push(txt + ' Dentro do limite: não precisa detalhar a composição dessas despesas.');
+      if (todosUR.some(function (l) { return /^(vb|verba|%)\.?$/i.test(String(l.unid || '').trim()); })) o.push('• A UR deve estar em "UR" (unidade de referência), não em verba ou %.');
+    } else if (T.L.some(function (l) { return regimeEmop(l.codigo); })) {
+      o.push('• Orçamento com EMOP e sem o item 05.100.0900 (UR): as despesas de consumo do canteiro (água, energia, telefone, ART, uniformes…) ficam sem preço. Pode incluir até 5 % dos itens listados da administração local.');
+    }
+    o.push('• Medição: no edital, pagar a administração local proporcional à execução financeira da obra, não valor mensal fixo (Acórdão TCU 2622/2013, 9.3.2.2; Acórdão 1125/2025: mensal fixo só com equipe permanente exigida).');
+    return 'Administração local — apontamentos:\n' + o.join('\n') + (ok.length ? '\n\nConferido:\n• ' + ok.join('\n• ') : '') +
+      '\n\nNão conferido pelo programa: meses de equipe × prazo do cronograma, tabela de percentuais da EMOP por tipo de obra, dedicação (parcial/integral) de cada profissional.';
+  }
+
   window.TC_ASSIST_FERRAMENTAS = [
     { id: 'resumo', nome: 'Resumo do orçamento aberto', botao: '📋 Resumo', sempre: true, rodar: resumo },
     { id: 'conferir', nome: 'Conferência automática do orçamento', botao: '✅ Conferir orçamento', dica: 'Preço, quantidade, unidade, códigos repetidos, regime, data-base e total refeito linha a linha',
@@ -144,6 +220,9 @@
       pergunta: 'Olhando a curva ABC do meu orçamento, o que devo conferir nos itens A e quais podem ser parcela de maior relevância?' },
     { id: 'bdi', nome: 'BDI × faixas do TCU', botao: '⚖ BDI × TCU', palavras: ['bdi', 'tcu', '2622', 'faixa', 'quartil'], rodar: bdiTcu,
       pergunta: 'O BDI do meu orçamento está adequado pelo Acórdão TCU 2622/2013? O que preciso juntar ao processo?' },
+    { id: 'admlocal', nome: 'Administração local (TCU e EMOP 5 %)', botao: '🏗 Administração local', dica: 'Percentual no custo direto × TCU, equipe técnica, UR 05.100.0900 até 5 %, verba e critério de medição',
+      palavras: ['administracao local', 'adm local', 'equipe tecnica', 'engenheiro', 'mestre', 'encarregado', '05.100', 'ur ', 'unidade de referencia', 'canteiro', 'complementar'], rodar: adminLocal,
+      pergunta: 'Confira a administração local do meu orçamento: percentual pelo TCU, equipe técnica, item complementar 05.100.0900 até 5 % e como medir no edital. Cite a jurisprudência.' },
     { id: 'limites', nome: 'Limites da proposta e da dispensa', botao: '📏 Limites da proposta', palavras: ['inexequ', '75', '85', 'garantia', 'desconto max', 'lance', 'dispensa', 'limite'], rodar: limites,
       pergunta: 'Explique os limites de inexequibilidade, a garantia adicional e se cabe dispensa para o valor do meu orçamento.' }
   ];
@@ -153,8 +232,10 @@
     'e ⚖ ADVOGADO de licitações e contratos (Lei 14.133/2021, decretos federais vigentes, Decreto municipal 3.884/2024 de Rio das Ostras, súmulas e acórdãos do TCU, TCE-RJ).\n' +
     '- Se a pergunta tiver qualquer aspecto legal (licitação, dispensa, contrato, aditivo, reajuste, BDI aceito, controle interno, PGM, TCU, limites, prazos), responda em DUAS partes com os títulos "⚙ Engenharia" e "⚖ Jurídico". Se for só técnica, só "⚙ Engenharia"; se for só legal, só "⚖ Jurídico".\n' +
     '- No Jurídico: cite a norma e o artigo que estão nos trechos, diga o que exigem na prática e o risco (o que o controle interno, a PGM ou o Tribunal de Contas apontaria). Não invente artigo, súmula ou acórdão; se não estiver nos trechos, diga que precisa conferir no texto vigente. Não é parecer: a análise de juridicidade do edital é da Procuradoria-Geral do Município.\n' +
+    '- Quando a lei não for clara ou o usuário precisar DEFENDER um ponto (impugnação, recurso, resposta ao controle interno), fundamente nesta ordem: lei → súmula do TCU → acórdão do TCU → critério do banco de preços (EMOP, SINAPI, SCO), dizendo se é entendimento consolidado (súmula) ou de um caso (acórdão).\n' +
+    '- Administração local: é custo direto (não BDI); os percentuais do TCU são para conferir, não para calcular; na EMOP o item 05.100.0900 (UR) vai até 5 % dos itens listados sem detalhar a composição; pagamento proporcional à execução financeira.\n' +
     '- Regras do dono: sem erros de cálculo; entre onerado e desonerado vai à licitação o de menor preço; item parecido com outro é complementar ao de preço inferior antes de ser chamado de duplicado; documentos seguem os modelos da PGM.';
   window.TC_ASSIST_OLA = 'Olá! Somos o Especialista em Orçamento: ⚙ engenheiro de custos + ⚖ advogado de licitações (Lei 14.133/2021, decretos de 2026 e o regulamento de Rio das Ostras). Pergunte, ou use os atalhos acima: eles conferem o orçamento aberto com as contas feitas pelo programa.';
   window.TC_ASSIST_EXEMPLO = 'Ex.: posso usar EMOP com recurso federal? Meu BDI está bom?';
-  window.orc2Especialista = { resumo: resumo, conferir: conferir, abc: abc, bdiTcu: bdiTcu, limites: limites, totais: totais, LEI: LEI };
+  window.orc2Especialista = { resumo: resumo, conferir: conferir, abc: abc, bdiTcu: bdiTcu, limites: limites, adminLocal: adminLocal, totais: totais, LEI: LEI };
 })();
