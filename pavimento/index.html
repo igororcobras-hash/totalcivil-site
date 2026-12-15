@@ -5945,7 +5945,10 @@ function levImportarPav(){
     const prof=parseFloat(document.getElementById('a_na').value); /* profundidade do N.A. informada → cota do N.A. = terreno do eixo − profundidade */
     rows.forEach(function(r){ addTopoRow({est:r.est,te:r.tEsq,tc:r.tEixo,td:r.tDir,gr:r.tEixo,larg:lp,na:prof>0?+(r.tEixo-prof).toFixed(3):''}); });
     calcTopo(); if(typeof plTEixo==='function') plTEixo(info.eixo); /* traçado com as curvas e o azimute do PDF */
-    const av=document.getElementById('topo_recalc_aviso'); if(av) av.textContent=rows.length+' estacas importadas do PDF ('+info.comprimento.toFixed(2).replace('.',',')+' m). Pista com '+String(lp).replace('.',',')+' m (largura projetada). Greide = terreno do eixo; ajuste o greide de projeto se for diferente.';
+    /* PATCH LEV-04: entrada(s) de rua na esquina achada(s) no PDF → ruas transversais da Planta e 3D (com raio de esquina, pavimento e meio-fio) */
+    if(info.ramais&&info.ramais.length&&typeof _plT!=='undefined'){ _plT.transv=info.ramais.map((m,i)=>({nome:'Entrada de rua na esquina'+(info.ramais.length>1?' '+(i+1):''),est:+m.estPrincipal.toFixed(2),lado:m.lado,ang:Math.round(m.ang),larg:Math.max(3,Math.round(m.larg*2)/2),raio:6,comp:Math.round(m.comp*10)/10,cotasPDF:m.cotas}));
+      try{ plTMudou(); }catch(e){ try{ ruasSinc(); }catch(e2){} } }
+    const av=document.getElementById('topo_recalc_aviso'); if(av) av.textContent=rows.length+' estacas importadas do PDF ('+info.comprimento.toFixed(2).replace('.',',')+' m). Pista com '+String(lp).replace('.',',')+' m (largura projetada). Greide = terreno do eixo; ajuste o greide de projeto se for diferente.'+((info.ramais&&info.ramais.length)?' Entrada de rua na esquina: '+info.ramais.length+' (veja Planta e 3D › Ruas transversais).':'');
   }});
 }
 </script>
