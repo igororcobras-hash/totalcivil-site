@@ -106,7 +106,11 @@ async function enviarFirestore(pacotes){
      se o arquivo não veio, não envia nada — o Firestore continua com a última versão — e o site
      público ganha só a tela de entrada. */
   const lista = PROGRAMAS.filter(p => {
-    if(fs.existsSync(path.join(RAIZ, p.prog, 'index.html'))) return true;
+    const arq = path.join(RAIZ, p.prog, 'index.html');
+    /* PATCH PROT-02: no repositório fica só a tela de entrada (para o GitHub Pages não dar 404);
+       arquivo pequeno com /carregador.js NÃO é o programa e nunca vai ao servidor. */
+    const ehTelaEntrada = p.privado && fs.existsSync(arq) && fs.statSync(arq).size < 5000 && fs.readFileSync(arq, 'utf8').includes('/carregador.js');
+    if(fs.existsSync(arq) && !ehTelaEntrada) return true;
     if(p.privado){ console.log(`${p.prog}: código privado não disponível nesta publicação; o servidor continua com a última versão enviada.`); return false; }
     throw new Error(`Falta ${p.prog}/index.html`);
   });
