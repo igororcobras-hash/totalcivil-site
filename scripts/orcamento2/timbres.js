@@ -32,6 +32,21 @@
     m.html = cab(m.logo, m.nome, m.cor);
     m.rodape = rod([m.end, 'CNPJ ' + m.cnpj + ' · ' + m.cont], m.fundo, m.corRod);
   });
+  /* ORC2-TIMBRE-02: Confia igual ao papel timbrado oficial (logo centralizada, razão social embaixo,
+     faixa azul no rodapé com endereço na 1ª linha e e-mail + CNPJ na 2ª). */
+  (function(m){
+    m.html = '<div style="text-align:center"><img src="' + m.logo + '" width="150" style="width:150px;height:auto"><br>'
+      + '<span style="font-family:Arial,sans-serif;font-size:11pt;font-weight:bold;color:#000000">' + m.nome + '</span></div>';
+    m.rodape = '<div style="background:#a9c6e1;color:#000000;text-align:center;font-family:Arial,sans-serif;font-size:9pt;line-height:2;padding:8px">'
+      + m.end + '<br>' + m.cont + '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;CNPJ ' + m.cnpj + '</div>';
+  })(MODELOS.confia);
+  /* quem já tinha o Confia escolhido recebe o desenho novo (sem mexer em cabeçalho editado à mão) */
+  try{
+    var g = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if(localStorage.getItem(KSEL) === 'confia' && g && /width:120px;border:0;vertical-align:middle/.test(g.html || '') && /#dbeafe/.test(g.rodape || '')){
+      g.html = MODELOS.confia.html; g.rodape = MODELOS.confia.rodape; localStorage.setItem(KEY, JSON.stringify(g));
+    }
+  }catch(e){}
   function ler(){ try{ var o = JSON.parse(localStorage.getItem(KEY) || 'null'); if(o && typeof o.html === 'string') return o; }catch(e){} return {html: '', rodape: '', ativo: true}; }
   function gravar(o){ try{ localStorage.setItem(KEY, JSON.stringify(o)); return true; }catch(e){ alert('Não foi possível guardar o timbre (memória do navegador cheia).'); return false; } }
   function sel(){ try{ return localStorage.getItem(KSEL) || 'meu'; }catch(e){ return 'meu'; } }
