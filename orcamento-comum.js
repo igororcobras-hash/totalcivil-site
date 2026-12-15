@@ -797,6 +797,15 @@
     esp: function(e, c10, c15, c20){ return e <= 12.5 ? c10 : e <= 17.5 ? c15 : c20; }
   };
 
+  /* PATCH DOC-01: orçamento calculado para outro módulo (documentos da licitação) */
+  async function calcular(prog, solK, bank){
+    var P = PROGS[prog]; if (!P) return {erro: 'programa não registrado'};
+    await carregarBancos();
+    var sol = P.solucoes.find(function(x){ return x.k === solK; }) || P.solucoes[0];
+    var it = itensDe(prog, sol, bank); if (!it || it.erro) return {erro: it && it.erro || 'sem itens'};
+    var o = orcar(prog, sol, bank, it);
+    return {sec: secao(prog, o), semPreco: o.semPreco, temEmop: !!BK.emop, avisos: ST.aviso.slice()};
+  }
   function registrar(def){ PROGS[def.prog] = def; }
-  window.TCORC = {util: U, registrar: registrar, emopAdm: emopAdm, abrir: abrir, resumo: resumo, cfg: cfg, bancos: BANCOS, versao: 1};
+  window.TCORC = {calcular: calcular, cfgSet: cfgSet, util: U, registrar: registrar, emopAdm: emopAdm, abrir: abrir, resumo: resumo, cfg: cfg, bancos: BANCOS, versao: 1};
 })();
