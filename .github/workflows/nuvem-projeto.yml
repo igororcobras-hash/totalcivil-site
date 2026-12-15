@@ -1,0 +1,25 @@
+# Grava um projeto do Pavimento Flexível na nuvem de um usuário (coleção `projetos`).
+# Roda só quando se envia o ramo `nuvem-projeto` (não mexe no site publicado).
+# O que gravar fica em scripts/nuvem/pedido.json: {"email": "...", "arquivo": "...", "nome": "..."}.
+name: Gravar projeto na nuvem
+on:
+  push:
+    branches: [nuvem-projeto]
+  workflow_dispatch:
+jobs:
+  gravar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --no-save --no-package-lock firebase-admin@13
+      - name: Gravar
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          EMAIL=$(node -e "console.log(require('./scripts/nuvem/pedido.json').email)")
+          ARQ=$(node -e "console.log(require('./scripts/nuvem/pedido.json').arquivo)")
+          NOME=$(node -e "console.log(require('./scripts/nuvem/pedido.json').nome)")
+          node scripts/nuvem/salvar-projeto-pavimento.js "$EMAIL" "$ARQ" "$NOME"
