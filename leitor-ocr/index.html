@@ -1251,17 +1251,31 @@ progresso = function(){};   // sem barra de progresso do outro programa
     for(const [k, it] of lista.entries()){ st('Revisando texto em português do Brasil: ' + (k + 1) + ' de ' + lista.length + '…'); try{ total += (await revisarItem(it)).alteracoes; }catch(e){ falhas++; console.warn('revisão PT-BR:', e); } }
     desenhar(); st(falhas ? 'Revisão concluída com ' + total + ' alteração(ões); ' + falhas + ' item(ns) não puderam ser revisados.' : 'Revisão PT-BR concluída: ' + total + ' alteração(ões).');
   };
+  async function dimensaoImagemWord(file){
+    try{
+      const b = await createImageBitmap(file), d = {width: b.width, height: b.height}; if(b.close) b.close(); return d;
+    }catch(e){
+      return await new Promise((ok, no) => { const u = URL.createObjectURL(file), im = new Image(); im.onload = () => { const d = {width: im.naturalWidth, height: im.naturalHeight}; URL.revokeObjectURL(u); ok(d); }; im.onerror = () => { URL.revokeObjectURL(u); no(e); }; im.src = u; });
+    }
+  }
+  async function imagemOriginalWord(D, it){
+    const d = await dimensaoImagemWord(it.file), maxW = 620, maxH = 760, escala = Math.min(maxW / d.width, maxH / d.height, 1);
+    const tipo = /png/i.test(it.file.type || '') ? 'png' : 'jpg';
+    return new D.Paragraph({alignment: D.AlignmentType.CENTER, children: [new D.ImageRun({type: tipo, data: await it.file.arrayBuffer(), transformation: {width: Math.max(1, Math.round(d.width * escala)), height: Math.max(1, Math.round(d.height * escala))}})]});
+  }
   $('bt-word').onclick = async () => {
     const D = window.docx, lista = ITENS.filter(i => i.r);
     if(!D){ st('A biblioteca de exportação para Word não carregou. Recarregue a página e tente novamente.'); return; }
     if(!lista.length) return;
     try{
       const filhos = [new D.Paragraph({text: 'Leitura OCR — Total Civil', heading: D.HeadingLevel.TITLE}), new D.Paragraph({text: 'Gerado em ' + new Date().toLocaleString('pt-BR')}), new D.Paragraph({text: ''})];
-      lista.forEach((i, k) => {
+      for(const [k, i] of lista.entries()){
         const d = registroExportacao(i);
         filhos.push(new D.Paragraph({text: d.arquivo, heading: D.HeadingLevel.HEADING_1}));
         if(d.origem !== d.arquivo) filhos.push(new D.Paragraph({children: [new D.TextRun({text: 'PDF de origem: ', bold: true}), new D.TextRun(d.origem + (d.pagina ? ' · página ' + d.pagina : ''))]}));
         if(d.revisado === 'Sim') filhos.push(new D.Paragraph({children: [new D.TextRun({text: 'Revisão PT-BR: ', bold: true}), new D.TextRun('o texto abaixo foi revisado; o texto original fica preservado na planilha Excel.')]}));
+        try{ filhos.push(new D.Paragraph({children: [new D.TextRun({text: 'Imagem original — timbres e carimbos preservados', italics: true})]})); filhos.push(await imagemOriginalWord(D, i)); }
+        catch(e){ console.warn('imagem original no Word:', e); filhos.push(new D.Paragraph({children: [new D.TextRun({text: 'Não foi possível inserir a imagem original desta página.', italics: true, color: 'B42318'})]})); }
         [['Coordenada', d.latitude && d.longitude ? d.latitude + ', ' + d.longitude : '—'], ['Endereço', d.endereco || '—'], ['Cidade', d.cidade || '—'], ['Data', d.data || '—'], ['Confiança', d.confianca || '—']].forEach(([rotulo, valor]) => filhos.push(new D.Paragraph({children: [new D.TextRun({text: rotulo + ': ', bold: true}), new D.TextRun(valor)]})));
         filhos.push(new D.Paragraph({text: ''}));
         linhasTexto(d.texto).forEach(l => filhos.push(new D.Paragraph({children: [new D.TextRun(l || ' ')]})));
@@ -1270,7 +1284,7 @@ progresso = function(){};   // sem barra de progresso do outro programa
           d.tabela.forEach(row => filhos.push(new D.Paragraph({children: [new D.TextRun(row.join('  |  '))]})));
         }
         if(k < lista.length - 1) filhos.push(new D.Paragraph({text: ''}));
-      });
+      }
       const doc = new D.Document({sections: [{children: filhos}]});
       baixar('Leitura_OCR_' + hoje() + '.docx', await D.Packer.toBlob(doc), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
       st('Arquivo Word gerado com ' + lista.length + ' leitura(s).');
