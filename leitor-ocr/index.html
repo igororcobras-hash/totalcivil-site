@@ -158,6 +158,7 @@ Tudo é lido aqui no seu computador: as imagens não são enviadas para nenhum s
     <button type="button" class="bt" id="bt-parar" hidden>Parar</button>
     <button type="button" class="bt" id="bt-txt" disabled>⬇ Baixar todos os textos (TXT)</button>
     <button type="button" class="bt" id="bt-csv" disabled>⬇ Planilha (CSV)</button>
+    <button type="button" class="bt" id="bt-revisar" disabled title="Revisar o texto usando português do Brasil">✓ Revisar PT-BR</button>
     <button type="button" class="bt" id="bt-word" disabled>⬇ Word (.docx)</button>
     <button type="button" class="bt" id="bt-excel" disabled>⬇ Excel (.xlsx)</button>
     <button type="button" class="bt" id="bt-limpar">Limpar</button>
@@ -962,8 +963,8 @@ progresso = function(){};   // sem barra de progresso do outro programa
       const k = nome + ' - ' + m[2]; cont.set(k, (cont.get(k) || 0) + 1); } });
     return [...cont.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
   }
-  function novoItem(file, origem, pagina){
-    const it = {id: 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), file, origem: origem || file.name, pagina: pagina || null, url: URL.createObjectURL(file), thumb: '', r: null, texto: '', geo: true};
+  function novoItem(file, origem, pagina, pdfDados){
+    const it = {id: 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), file, origem: origem || file.name, pagina: pagina || null, pdfTexto: pdfDados && pdfDados.texto || '', pdfTabela: pdfDados && pdfDados.tabela || [], url: URL.createObjectURL(file), thumb: '', r: null, texto: '', geo: true};
       ITENS.push(it);
       miniatura(file, 480).then(m => { it.thumb = m.url; const img = document.querySelector('.res[data-id="' + it.id + '"] img'); if(img) img.src = it.thumb; }).catch(() => {});
     return it;
@@ -976,12 +977,20 @@ progresso = function(){};   // sem barra de progresso do outro programa
     for(let n = 1; n <= pdf.numPages; n++){
       st('Convertendo PDF “' + file.name + '”: página ' + n + ' de ' + pdf.numPages + '…');
       const page = await pdf.getPage(n), v0 = page.getViewport({scale: 1});
+      const tc = await page.getTextContent(), grupos = [];
+      (tc.items || []).filter(x => String(x.str || '').trim()).forEach(x => {
+        const tr = x.transform || [], y = +tr[5] || 0, item = {x: +tr[4] || 0, y, t: String(x.str || '').trim()};
+        let g = grupos.find(z => Math.abs(z.y - y) <= 3); if(!g){ g = {y, items: []}; grupos.push(g); } g.items.push(item);
+      });
+      grupos.sort((a, b) => b.y - a.y); grupos.forEach(g => g.items.sort((a, b) => a.x - b.x));
+      const tabela = grupos.map(g => g.items.map(x => x.t)).filter(row => row.length >= 2);
+      const textoNativo = grupos.map(g => g.items.map(x => x.t).join(' ').replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');
       const escala = Math.max(1, Math.min(2, 2400 / Math.max(v0.width, v0.height)));
       const v = page.getViewport({scale: escala}), canvas = document.createElement('canvas');
       canvas.width = Math.ceil(v.width); canvas.height = Math.ceil(v.height);
       await page.render({canvasContext: canvas.getContext('2d', {alpha: false}), viewport: v}).promise;
       const blob = await new Promise((ok, erro) => canvas.toBlob(x => x ? ok(x) : erro(new Error('não foi possível renderizar a página ' + n)), 'image/jpeg', .92));
-      paginas.push(new File([blob], nomeBase + ' - página ' + n + '.jpg', {type: 'image/jpeg', lastModified: Date.now()}));
+      paginas.push({file: new File([blob], nomeBase + ' - página ' + n + '.jpg', {type: 'image/jpeg', lastModified: Date.now()}), pdfDados: {texto: textoNativo, tabela}});
       canvas.width = canvas.height = 1;
       page.cleanup();
     }
@@ -998,7 +1007,7 @@ progresso = function(){};   // sem barra de progresso do outro programa
         try{
           if(ehPdf){
             const paginas = await pdfParaImagens(file);
-            paginas.forEach((pagina, k) => novoItem(pagina, file.name, k + 1));
+            paginas.forEach((pagina, k) => novoItem(pagina.file, file.name, k + 1, pagina.pdfDados));
             nNovos += paginas.length;
           }else{ novoItem(file); nNovos++; }
           desenhar();
@@ -1104,6 +1113,15 @@ progresso = function(){};   // sem barra de progresso do outro programa
     avaliarRegiao(r);
     return r;
   }
+  function resultadoPdf(it){
+    const t = String(it.pdfTexto || '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    const r = {coords: [], ends: [], data: '', dataFonte: '', textoPagina: t, textoTarja: '', tarjaLimpa: '', avisos: [], confianca: 100, modo: 'PDF (texto nativo)', tabelaPdf: it.pdfTabela || []};
+    const c = window.__ge03 && window.__ge03.candidatos(t)[0];
+    if(c) r.coords.push({fonte: 'Texto nativo do PDF', lat: c.lat, lon: c.lon, base: 'extraída do PDF', nota: ''});
+    const e = window.ge16 && window.ge16.lerEndereco(t); if(e) r.ends.push({fonte: 'Texto nativo do PDF', texto: e.texto, voto: 1});
+    const d = lerDataTarja(t); if(d){ r.data = d; r.dataFonte = 'texto nativo do PDF'; }
+    r.cidade = cidadeDoTexto(t); avaliarRegiao(r); return r;
+  }
   /* texto editável: o texto da imagem + as linhas da tarja que ele não tem */
   function textoInicial(r){
     let t = r.textoPagina || '';
@@ -1132,8 +1150,9 @@ progresso = function(){};   // sem barra de progresso do outro programa
       if(r){
         const c = melhorCoord(r), e = r.ends[0], sus = suspeita(r);
         corpo = '<div class="linha" style="justify-content:space-between;align-items:center"><span class="ajuda" style="margin:0">' + (r.modo === 'foto' ? 'Foto (texto solto)' : 'Documento') + ' · confiança da leitura ' + r.confianca + '%' + (r.descartadas ? ' · ' + r.descartadas + ' trecho(s) ilegível(is) descartado(s)' : '') + '</span>' +
-          '<span><button type="button" class="bt peq" data-acao="copiar">Copiar texto</button> <button type="button" class="bt peq" data-acao="baixar">⬇ .txt</button> <button type="button" class="bt peq" data-acao="original">Restaurar leitura</button></span></div>' +
-          '<textarea class="texto" data-texto aria-label="Texto lido de ' + esc(it.file.name) + '">' + esc(it.texto) + '</textarea>' +
+          '<span><button type="button" class="bt peq" data-acao="copiar">Copiar texto</button> <button type="button" class="bt peq" data-acao="baixar">⬇ .txt</button> <button type="button" class="bt peq" data-acao="revisar">✓ Revisar PT-BR</button> ' + (it.revisado ? '<button type="button" class="bt peq" data-acao="desfazer">Desfazer revisão</button>' : '') + ' <button type="button" class="bt peq" data-acao="original">Restaurar leitura</button></span></div>' +
+          '<textarea class="texto" data-texto spellcheck="true" lang="pt-BR" aria-label="Texto lido de ' + esc(it.file.name) + '">' + esc(it.texto) + '</textarea>' +
+          (it.revisado ? '<p class="ajuda">Texto revisado em português do Brasil. O original continua preservado para exportação.</p>' : '') +
           r.avisos.map(a => '<div class="msg warn">' + esc(a) + '</div>').join('');
         if(c || e || sus){
           corpo += '<div class="geo"><div class="t">📍 Esta imagem tem ' + (c ? 'coordenada' : sus ? 'coordenada (suspeita)' : '') + ((c || sus) && e ? ' e ' : '') + (e ? 'endereço' : '') + '. Quer georreferenciar no Google Earth?</div>' +
@@ -1148,11 +1167,12 @@ progresso = function(){};   // sem barra de progresso do outro programa
               r.ends.map(x => '<tr><td>' + esc(x.fonte) + '</td><td>' + esc(x.texto) + '</td></tr>').join('') + '</table></details>' : '') + '</div>';
         }
         if(r.textoTarja) corpo += '<details><summary>Todas as leituras da tarja (texto bruto)</summary><pre>' + esc(r.textoTarja) + '</pre></details>';
+        if(r.tabelaPdf && r.tabelaPdf.length) corpo += '<details><summary>Tabela extraída do PDF (' + r.tabelaPdf.length + ' linha(s))</summary><div class="tab-rol"><table class="fontes">' + r.tabelaPdf.map(row => '<tr>' + row.map(cell => '<td>' + esc(cell) + '</td>').join('') + '</tr>').join('') + '</table></div></details>';
       }
       return '<div class="res" data-id="' + it.id + '"><img src="' + (it.thumb || it.url) + '" alt="' + esc(it.file.name) + '"><div><div class="linha" style="justify-content:space-between"><div class="nome">' + esc(it.file.name) + '</div><button type="button" class="bt peq" data-acao="remover">Remover</button></div>' + corpo + '</div></div>';
     }).join('');
     const lidas = ITENS.filter(i => i.r).length, geo = ITENS.filter(i => i.r && melhorCoord(i.r));
-    $('bt-csv').disabled = $('bt-txt').disabled = $('bt-word').disabled = $('bt-excel').disabled = !lidas;
+    $('bt-csv').disabled = $('bt-txt').disabled = $('bt-revisar').disabled = $('bt-word').disabled = $('bt-excel').disabled = !lidas;
     $('geo-cartao').hidden = !ITENS.some(temGeo);
     $('geo-txt').textContent = geo.length + ' imagem(ns) com coordenada' + (ITENS.filter(i => i.r && !melhorCoord(i.r) && i.r.ends.length).length ? ' e ' + ITENS.filter(i => i.r && !melhorCoord(i.r) && i.r.ends.length).length + ' só com endereço' : '') + '. Marque “incluir no KMZ” nas que quiser e gere o arquivo.';
   }
@@ -1174,11 +1194,11 @@ progresso = function(){};   // sem barra de progresso do outro programa
       if(!REGIAO) REGIAO = regiaoDasFotos() || (o.geo ? await regiaoPeloEndereco() : null);
       mostrarRegiao();
       st('Carregando o leitor de texto… (na primeira vez baixa cerca de 10 MB)');
-      await motorOCR();
+      if(fila.some(it => !it.pdfTexto || it.pdfTexto.trim().length < 10)) await motorOCR();
       for(const it of fila){
         if(parar) break;
         if(!(REGIAO && REGIAO.fonte === 'fixa')){ REGIAO = regiaoDasFotos() || (o.geo ? await regiaoPeloEndereco() : null); mostrarRegiao(); }
-        try{ it.r = await lerImagem(it.file, o); it.chave = chave; it.texto = it.textoAuto = textoInicial(it.r); }
+        try{ it.r = it.pdfTexto && it.pdfTexto.trim().length >= 10 ? resultadoPdf(it) : await lerImagem(it.file, o); it.chave = chave; it.texto = it.textoAuto = textoInicial(it.r); }
         catch(e){ console.error(e); it.r = {coords: [], ends: [], avisos: ['Erro ao ler: ' + (e.message || e)], textoPagina: '', textoTarja: '', confianca: 0}; it.texto = ''; if(/leitor de texto/.test(e.message || '')){ erro = e.message; break; } }
         feitas++; prog(feitas / fila.length); desenhar();
       }
@@ -1193,8 +1213,10 @@ progresso = function(){};   // sem barra de progresso do outro programa
     st(erro ? 'Erro: ' + erro : (parar ? 'Parado. ' : '') + feitas + ' imagem(ns) lida(s) em ' + Math.round((Date.now() - t0) / 1000) + ' s.' + (geo ? ' ' + geo + ' com coordenada ou endereço: veja “Georreferenciar no Google Earth”.' : ''));
   }
   function baixar(nome, conteudo, tipo){
-    const a = document.createElement('a'); a.href = URL.createObjectURL(conteudo instanceof Blob ? conteudo : new Blob([conteudo], {type: tipo})); a.download = nome; document.body.appendChild(a); a.click();
-    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+    const blob = conteudo instanceof Blob ? conteudo : new Blob([conteudo], {type: tipo || 'application/octet-stream'});
+    if(window.navigator && navigator.msSaveOrOpenBlob){ navigator.msSaveOrOpenBlob(blob, nome); return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; a.rel = 'noopener'; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 3000);
   }
   const hoje = () => new Date().toISOString().slice(0, 10);
   const base = n => n.replace(/\.[^.]+$/, '');
@@ -1209,8 +1231,26 @@ progresso = function(){};   // sem barra de progresso do outro programa
   function linhasTexto(texto){ return String(texto || '').split(/\r?\n/); }
   function registroExportacao(i){
     const c = melhorCoord(i.r), e = i.r.ends && i.r.ends[0];
-    return {arquivo: i.file.name, origem: i.origem || i.file.name, pagina: i.pagina || '', texto: i.texto || '', latitude: c ? fmt(c.lat) : '', longitude: c ? fmt(c.lon) : '', fonte: c ? c.fonte : '', endereco: e ? e.texto : '', cidade: i.r.cidade || '', data: i.r.data ? new Date(i.r.data).toLocaleString('pt-BR') : '', confianca: i.r.confianca == null ? '' : i.r.confianca + '%'};
+    return {arquivo: i.file.name, origem: i.origem || i.file.name, pagina: i.pagina || '', texto: i.texto || '', original: i.textoAntesRevisao != null ? i.textoAntesRevisao : (i.texto || ''), revisado: i.revisado ? 'Sim' : 'Não', tabela: i.r.tabelaPdf || [], latitude: c ? fmt(c.lat) : '', longitude: c ? fmt(c.lon) : '', fonte: c ? c.fonte : '', endereco: e ? e.texto : '', cidade: i.r.cidade || '', data: i.r.data ? new Date(i.r.data).toLocaleString('pt-BR') : '', confianca: i.r.confianca == null ? '' : i.r.confianca + '%'};
   }
+  async function revisarItem(it){
+    const texto = String(it.texto || '');
+    if(!texto.trim()) return {alteracoes: 0};
+    const corpo = new URLSearchParams(); corpo.set('text', texto.slice(0, 20000)); corpo.set('language', 'pt-BR'); corpo.set('enabledOnly', 'false'); corpo.set('level', 'picky');
+    const r = await fetch('https://api.languagetool.org/v2/check', {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8'}, body: corpo});
+    if(!r.ok) throw new Error('o corretor PT-BR respondeu com HTTP ' + r.status);
+    const dados = await r.json(), achados = (dados.matches || []).filter(m => m.replacements && m.replacements.length && Number.isInteger(m.offset) && m.length > 0).sort((a, b) => b.offset - a.offset);
+    let revisado = texto, alteracoes = 0;
+    achados.forEach(m => { const novo = String(m.replacements[0].value || ''); if(novo && revisado.slice(m.offset, m.offset + m.length) !== novo){ revisado = revisado.slice(0, m.offset) + novo + revisado.slice(m.offset + m.length); alteracoes++; } });
+    if(revisado !== texto){ it.textoAntesRevisao = it.textoAntesRevisao == null ? texto : it.textoAntesRevisao; it.texto = revisado; it.revisado = true; it.revisoes = alteracoes; }
+    return {alteracoes};
+  }
+  $('bt-revisar').onclick = async () => {
+    const lista = ITENS.filter(i => i.r); if(!lista.length) return; $('bt-revisar').disabled = true;
+    let total = 0, falhas = 0;
+    for(const [k, it] of lista.entries()){ st('Revisando texto em português do Brasil: ' + (k + 1) + ' de ' + lista.length + '…'); try{ total += (await revisarItem(it)).alteracoes; }catch(e){ falhas++; console.warn('revisão PT-BR:', e); } }
+    desenhar(); st(falhas ? 'Revisão concluída com ' + total + ' alteração(ões); ' + falhas + ' item(ns) não puderam ser revisados.' : 'Revisão PT-BR concluída: ' + total + ' alteração(ões).');
+  };
   $('bt-word').onclick = async () => {
     const D = window.docx, lista = ITENS.filter(i => i.r);
     if(!D){ st('A biblioteca de exportação para Word não carregou. Recarregue a página e tente novamente.'); return; }
@@ -1221,13 +1261,18 @@ progresso = function(){};   // sem barra de progresso do outro programa
         const d = registroExportacao(i);
         filhos.push(new D.Paragraph({text: d.arquivo, heading: D.HeadingLevel.HEADING_1}));
         if(d.origem !== d.arquivo) filhos.push(new D.Paragraph({children: [new D.TextRun({text: 'PDF de origem: ', bold: true}), new D.TextRun(d.origem + (d.pagina ? ' · página ' + d.pagina : ''))]}));
+        if(d.revisado === 'Sim') filhos.push(new D.Paragraph({children: [new D.TextRun({text: 'Revisão PT-BR: ', bold: true}), new D.TextRun('o texto abaixo foi revisado; o texto original fica preservado na planilha Excel.')]}));
         [['Coordenada', d.latitude && d.longitude ? d.latitude + ', ' + d.longitude : '—'], ['Endereço', d.endereco || '—'], ['Cidade', d.cidade || '—'], ['Data', d.data || '—'], ['Confiança', d.confianca || '—']].forEach(([rotulo, valor]) => filhos.push(new D.Paragraph({children: [new D.TextRun({text: rotulo + ': ', bold: true}), new D.TextRun(valor)]})));
         filhos.push(new D.Paragraph({text: ''}));
         linhasTexto(d.texto).forEach(l => filhos.push(new D.Paragraph({children: [new D.TextRun(l || ' ')]})));
+        if(d.tabela.length){
+          filhos.push(new D.Paragraph({text: 'Tabela identificada no PDF', heading: D.HeadingLevel.HEADING_2}));
+          d.tabela.forEach(row => filhos.push(new D.Paragraph({children: [new D.TextRun(row.join('  |  '))]})));
+        }
         if(k < lista.length - 1) filhos.push(new D.Paragraph({text: ''}));
       });
       const doc = new D.Document({sections: [{children: filhos}]});
-      baixar('Leitura_OCR_' + hoje() + '.docx', await D.Packer.toBlob(doc));
+      baixar('Leitura_OCR_' + hoje() + '.docx', await D.Packer.toBlob(doc), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
       st('Arquivo Word gerado com ' + lista.length + ' leitura(s).');
     }catch(e){ console.error(e); st('Não foi possível gerar o arquivo Word: ' + (e.message || e)); }
   };
@@ -1235,14 +1280,21 @@ progresso = function(){};   // sem barra de progresso do outro programa
     const X = window.XLSX, lista = ITENS.filter(i => i.r);
     if(!X){ st('A biblioteca de exportação para Excel não carregou. Recarregue a página e tente novamente.'); return; }
     if(!lista.length) return;
-    const registros = lista.map(registroExportacao), cab = ['Arquivo', 'PDF de origem', 'Página', 'Texto', 'Latitude', 'Longitude', 'Fonte da coordenada', 'Endereço', 'Cidade', 'Data', 'Confiança'];
-    const dados = registros.map(d => [d.arquivo, d.origem, d.pagina, d.texto, d.latitude.replace('.', ','), d.longitude.replace('.', ','), d.fonte, d.endereco, d.cidade, d.data, d.confianca]);
+    const registros = lista.map(registroExportacao), cab = ['Arquivo', 'PDF de origem', 'Página', 'Texto revisado', 'Texto original', 'Revisado PT-BR', 'Latitude', 'Longitude', 'Fonte da coordenada', 'Endereço', 'Cidade', 'Data', 'Confiança'];
+    const dados = registros.map(d => [d.arquivo, d.origem, d.pagina, d.texto, d.original, d.revisado, d.latitude.replace('.', ','), d.longitude.replace('.', ','), d.fonte, d.endereco, d.cidade, d.data, d.confianca]);
     const wb = X.utils.book_new(), ws = X.utils.aoa_to_sheet([cab, ...dados]);
-    ws['!cols'] = [{wch: 34}, {wch: 30}, {wch: 10}, {wch: 70}, {wch: 14}, {wch: 14}, {wch: 24}, {wch: 42}, {wch: 24}, {wch: 22}, {wch: 12}];
+    ws['!cols'] = [{wch: 34}, {wch: 30}, {wch: 10}, {wch: 70}, {wch: 70}, {wch: 14}, {wch: 14}, {wch: 14}, {wch: 24}, {wch: 42}, {wch: 24}, {wch: 22}, {wch: 12}];
     ws['!autofilter'] = {ref: ws['!ref']}; X.utils.book_append_sheet(wb, ws, 'Leituras OCR');
     const resumo = X.utils.aoa_to_sheet([['Resumo da exportação', 'Valor'], ['Gerado em', new Date().toLocaleString('pt-BR')], ['Páginas/imagens lidas', lista.length], ['Com coordenada', lista.filter(i => melhorCoord(i.r)).length], ['Com endereço', lista.filter(i => i.r.ends && i.r.ends.length).length]]);
     resumo['!cols'] = [{wch: 28}, {wch: 28}]; X.utils.book_append_sheet(wb, resumo, 'Resumo');
-    X.writeFile(wb, 'Leitura_OCR_' + hoje() + '.xlsx', {compression: true}); st('Arquivo Excel gerado com ' + lista.length + ' leitura(s).');
+    const tabelas = registros.filter(d => d.tabela.length), maxCols = tabelas.reduce((m, d) => Math.max(m, ...d.tabela.map(r => r.length)), 0);
+    if(tabelas.length && maxCols){
+      const linhas = [['PDF de origem', 'Página', 'Linha', ...Array.from({length: maxCols}, (_, i) => 'Coluna ' + (i + 1))]];
+      tabelas.forEach(d => d.tabela.forEach((row, n) => linhas.push([d.origem, d.pagina, n + 1, ...row, ...Array(Math.max(0, maxCols - row.length)).fill('')])));
+      const wt = X.utils.aoa_to_sheet(linhas); wt['!cols'] = [{wch: 30}, {wch: 10}, {wch: 10}, ...Array.from({length: maxCols}, () => ({wch: 24}))]; X.utils.book_append_sheet(wb, wt, 'Tabelas PDF');
+    }
+    const bytes = X.write(wb, {bookType: 'xlsx', type: 'array', compression: true});
+    baixar('Leitura_OCR_' + hoje() + '.xlsx', new Blob([bytes], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})); st('Arquivo Excel gerado com ' + lista.length + ' leitura(s).');
   };
   /* KMZ: um ponto por imagem marcada, com a foto (reduzida) e o texto lido */
   const xml = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;'}[c]));
@@ -1289,7 +1341,11 @@ progresso = function(){};   // sem barra de progresso do outro programa
     const ac = e.target.dataset.acao;
     if(ac === 'copiar') navigator.clipboard.writeText(it.texto).then(() => st('Texto copiado.'));
     if(ac === 'baixar') baixar(base(it.file.name) + '.txt', '﻿' + it.texto, 'text/plain;charset=utf-8');
-    if(ac === 'original' && it.r){ it.texto = it.textoAuto = textoInicial(it.r); desenhar(); }
+    if(ac === 'revisar'){
+      e.target.disabled = true; revisarItem(it).then(r => { desenhar(); st(r.alteracoes ? 'Revisão PT-BR aplicada: ' + r.alteracoes + ' alteração(ões).' : 'Nenhuma alteração encontrada pelo corretor PT-BR.'); }).catch(err => { e.target.disabled = false; st('Não foi possível revisar este texto: ' + (err.message || err)); }); return;
+    }
+    if(ac === 'desfazer' && it.revisado){ it.texto = it.textoAntesRevisao == null ? it.texto : it.textoAntesRevisao; delete it.textoAntesRevisao; delete it.revisado; delete it.revisoes; desenhar(); return; }
+    if(ac === 'original' && it.r){ it.texto = it.textoAuto = textoInicial(it.r); delete it.textoAntesRevisao; delete it.revisado; delete it.revisoes; desenhar(); }
     if(ac === 'remover' && !rodando){ URL.revokeObjectURL(it.url); ITENS.splice(ITENS.indexOf(it), 1); desenhar(); $('bt-ler').disabled = !ITENS.length; }
   });
   $('visor').onclick = () => { $('visor').hidden = true; };
