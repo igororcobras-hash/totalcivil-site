@@ -38,7 +38,7 @@ const colecoes = new Map();
 const nova = (nome, onde) => { if (!colecoes.has(nome)) colecoes.set(nome, onde); };
 arquivos.forEach(f => {
   const t = fs.readFileSync(f, 'utf8'), rel = path.relative(raiz, f);
-  for (const m of t.matchAll(/\b(?:collection|doc|collectionGroup)\(\s*[^,()]{1,40},\s*['"`]([A-Za-z][A-Za-z0-9_]*)['"`]/g)) nova(m[1], rel);
+  for (const m of t.matchAll(/\b(?:collection|doc|collectionGroup)\(\s*[^,()]{1,40},\s*['"`]([A-Za-z][A-Za-z0-9_]*)['"`](?!\s*\+)/g)) nova(m[1], rel); // 'dipr_' + n = nome de documento (prefixo), não coleção
   for (const m of t.matchAll(/\b(?:NUV_COL|COLECAO|COLLECTION)\s*=\s*['"]([A-Za-z][A-Za-z0-9_]*)['"]/g)) nova(m[1], rel);
   // nomes de coleção guardados em variável/objeto e depois usados em collection(d, VAR): só entram se aparecerem como 'texto' no mesmo arquivo que usa o Firestore
   if (/getDocs|setDoc|addDoc|getDoc|deleteDoc|updateDoc|onSnapshot|fs\.collection|fs\.doc/.test(t))
