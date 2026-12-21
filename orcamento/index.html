@@ -15231,6 +15231,122 @@ setInterval(function(){ try{ garantirBtnInstr(); }catch(e){} }, 1200);
 })();
 </script>
 <!-- FIM PATCH ORC-NUVEM-01 -->
+<!-- ==================== PATCH ORC-EMOP-ADM (21/12/2026): EMOP só para administradores, guardada na nuvem ====================
+     Grava o banco EMOP importado em programas/orcamento/emopAdm (regra: só os administradores leem e gravam).
+     Usuário comum não recebe nada. Ao entrar, o administrador carrega a cópia da nuvem se não tiver EMOP importada neste navegador. -->
+<script>
+(function(){
+  var ADMINS = ['wfajardoeng@gmail.com', 'igororcobras@gmail.com'];   /* igual a admin() nas regras e a window.ADMINS */
+  var PARTE_DIPR = 300, PARTE_COMP = 100;
+  var NOME_INS = ['Insumos EMOP (importado)', 'Insumos EMOP (embutido)'];
+
+  function ctx(){ var c = window.__tcNuvem; return (c && c.fb && c.eu) ? c : null; }
+  function souAdm(){
+    var c = ctx();
+    return !!(c && !window.TC_VER_COMO_USUARIO && ADMINS.indexOf(String(c.eu.email || '').toLowerCase()) >= 0);
+  }
+  function col(fs, d){ return fs.collection(d, 'programas', 'orcamento', 'emopAdm'); }
+  function pad(n){ return ('000' + n).slice(-4); }
+  function fatiar(arr, n){ var out = []; for(var i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n)); return out; }
+  function setInfo(txt){ var el = document.getElementById('infoBancoEmop'); if(el) el.textContent = txt; }
+
+  /* --- o que vai para a nuvem: só a EMOP (não SINAPI nem SCO) --- */
+  function bancoEmopAtual(){
+    var ins = [];
+    (extraDBs || []).forEach(function(d){ if(NOME_INS.indexOf(d.name) >= 0) ins = d.items || []; });
+    var comp = {};
+    Object.keys(COMP_MAP || {}).forEach(function(k){
+      if(window.SINAPI_COMP_MAP && k in window.SINAPI_COMP_MAP) return;
+      if(window.SCO_COMP_MAP && k in window.SCO_COMP_MAP) return;
+      comp[k] = COMP_MAP[k];
+    });
+    return { dipr: catalog || [], ins: ins, comp: comp };
+  }
+
+  /* --- gravar (botão, só administrador) --- */
+  async function guardarNaNuvem(){
+    var c = ctx();
+    if(!souAdm()){ alert('Só o administrador pode guardar a EMOP na nuvem.'); return; }
+    var b = bancoEmopAtual();
+    if(!b.dipr.length){ alert('Importe primeiro a EMOP do mês (🗂️ Atualizar EMOP) neste navegador.'); return; }
+    if(!confirm('Guardar a EMOP na nuvem?\n\nFica disponível só para os administradores (' + b.dipr.length + ' serviços, ' + b.ins.length + ' insumos, ' + Object.keys(b.comp).length + ' composições). Usuários comuns não recebem.')) return;
+
+    var fs = c.fb.fs, d = c.fb.d;
+    var pD = fatiar(b.dipr, PARTE_DIPR), pI = fatiar(b.ins, PARTE_DIPR), pC = fatiar(Object.keys(b.comp), PARTE_COMP);
+    var total = pD.length + pI.length + pC.length, feito = 0;
+    var aviso = function(){ setInfo('☁️ Guardando EMOP na nuvem: ' + feito + ' de ' + total + ' partes...'); };
+    aviso();
+    try{
+      for(var i = 0; i < pD.length; i++){ await fs.setDoc(fs.doc(col(fs, d), 'dipr_' + pad(i)), {tipo:'dipr', dados: JSON.stringify(pD[i])}); feito++; aviso(); }
+      for(var j = 0; j < pI.length; j++){ await fs.setDoc(fs.doc(col(fs, d), 'ins_' + pad(j)), {tipo:'ins', dados: JSON.stringify(pI[j])}); feito++; aviso(); }
+      for(var k = 0; k < pC.length; k++){
+        var parte = {}; pC[k].forEach(function(key){ parte[key] = b.comp[key]; });
+        await fs.setDoc(fs.doc(col(fs, d), 'comp_' + pad(k)), {tipo:'comp', dados: JSON.stringify(parte)}); feito++; aviso();
+      }
+      /* o _meta é gravado por último: só então a cópia fica válida */
+      await fs.setDoc(fs.doc(col(fs, d), '_meta'), {
+        versao: 1, nDipr: pD.length, nIns: pI.length, nComp: pC.length,
+        nItensDipr: b.dipr.length, nItensIns: b.ins.length, nCompTotal: Object.keys(b.comp).length,
+        gravadoEm: new Date().toISOString(), gravadoPor: c.eu.email || ''
+      });
+      setInfo('☁️ EMOP guardada na nuvem (só administradores) • ' + b.dipr.length + ' serviços');
+      alert('✅ EMOP guardada na nuvem. Ela será carregada automaticamente quando um administrador entrar neste programa.');
+    }catch(e){
+      console.error(e);
+      setInfo('❌ Não foi possível guardar a EMOP na nuvem: ' + ((e && (e.code || e.message)) || e));
+      alert('❌ Não foi possível guardar a EMOP na nuvem. Confira se as regras do Firestore (programas/orcamento/emopAdm) já foram publicadas.\n\n' + ((e && (e.code || e.message)) || e));
+    }
+  }
+
+  /* --- carregar (automático, só administrador) --- */
+  async function carregarDaNuvem(){
+    var c = ctx();
+    if(!souAdm()) return false;
+    var fs = c.fb.fs, d = c.fb.d;
+    var snap = await fs.getDocs(col(fs, d));
+    var docs = {};
+    snap.forEach(function(x){ docs[x.id] = x.data(); });
+    var meta = docs['_meta'];
+    if(!meta) return false;
+    var dipr = [], ins = [], comp = {}, i;
+    for(i = 0; i < meta.nDipr; i++) dipr = dipr.concat(JSON.parse(docs['dipr_' + pad(i)].dados));
+    for(i = 0; i < meta.nIns; i++) ins = ins.concat(JSON.parse(docs['ins_' + pad(i)].dados));
+    for(i = 0; i < meta.nComp; i++) Object.assign(comp, JSON.parse(docs['comp_' + pad(i)].dados));
+    await aplicarDadosEmop(dipr, ins, comp, { origem: 'nuvem-admin', importadoEm: meta.gravadoEm });
+    setInfo('EMOP • ' + fmtNum(dipr.length) + ' serviços + ' + fmtNum(ins.length) + ' insumos + ' + fmtNum(Object.keys(comp).length) + ' composições • guardada na nuvem (só administradores)');
+    return true;
+  }
+
+  function jaTemEmopLocal(){ var m = window._emopImportMeta; return !!(m && m.origem === 'importado'); }
+
+  async function aoEntrar(){
+    if(!souAdm()) return;
+    /* botão de gravação (só administrador) */
+    var bar = document.getElementById('barEmop');
+    if(bar && !document.getElementById('btnGuardarEmopNuvem')){
+      var b = document.createElement('button');
+      b.id = 'btnGuardarEmopNuvem'; b.className = 'btn';
+      b.style.cssText = 'padding:3px 7px;font-size:9px;font-weight:800;background:#0f172a;color:white';
+      b.title = 'Só administradores: guarda a EMOP importada neste navegador na nuvem, para carregar em qualquer navegador de administrador';
+      b.textContent = '☁️ Guardar EMOP para administradores';
+      b.onclick = guardarNaNuvem;
+      bar.appendChild(b);
+    }
+    /* carrega a cópia da nuvem, sem atrapalhar uma EMOP importada aqui */
+    setTimeout(async function(){
+      try{
+        if(jaTemEmopLocal()) return;
+        if(catalog && catalog.length && window._emopImportMeta && window._emopImportMeta.origem === 'nuvem-admin') return;
+        await carregarDaNuvem();
+      }catch(e){ console.error('[EMOP-ADM] não carregou da nuvem:', e); }
+    }, 1500);
+  }
+
+  document.addEventListener('tc-orc-pronto', aoEntrar);
+  window.guardarEmopNaNuvem = guardarNaNuvem;   /* usado nos testes */
+})();
+</script>
+<!-- FIM PATCH ORC-EMOP-ADM -->
 <script src="/estado-pagina.js"></script>
 </body>
 </html>
