@@ -6687,6 +6687,7 @@ function removerExtraDBInsumosEmop(){
   extraDBs = extraDBs.filter(function(d){ return d.name!==NOME_EXTRA_DB_INSUMOS_EMB && d.name!==NOME_EXTRA_DB_INSUMOS_IMP; });
 }
 
+window.aplicarDadosEmop = aplicarDadosEmop;   // ORC-EMOP-MESES: usado pelo bloco da nuvem (fora deste IIFE)
 async function aplicarDadosEmop(dipr, insumos, comp, meta){
   catalog = dipr || [];
   removerExtraDBInsumosEmop();
@@ -7146,6 +7147,8 @@ async function processarArquivosEmop(fileList){
     }catch(e){ console.error('Erro ao salvar EMOP importado no IndexedDB:', e); }
   }
 
+  // ORC-EMOP-MESES: avisa o bloco da nuvem (cópia do mês para o administrador, se ele ainda não tiver)
+  setTimeout(function(){ try{ document.dispatchEvent(new CustomEvent('tc-emop-importado', {detail:{nomes: Array.prototype.map.call(fileList, function(f){ return f.name; }).concat(files.map(function(f){ return f.name; }))}})); }catch(e){} }, 0);
   setStatusImportEmop(relatorio.join('\n') + '\n\n✅ Banco EMOP atualizado e salvo (fica disponível nas próximas vezes que você abrir o programa neste navegador).', 'ok');
 }
 
@@ -15314,9 +15317,14 @@ setInterval(function(){ try{ garantirBtnInstr(); }catch(e){} }, 1200);
 })();
 </script>
 <!-- FIM PATCH ORC-NUVEM-01 -->
-<!-- ==================== PATCH ORC-EMOP-ADM (21/12/2026): EMOP só para administradores, guardada na nuvem ====================
-     Grava o banco EMOP importado em programas/orcamento/emopAdm (regra: só os administradores leem e gravam).
-     Usuário comum não recebe nada. Ao entrar, o administrador carrega a cópia da nuvem se não tiver EMOP importada neste navegador. -->
+<!-- ==================== PATCH ORC-EMOP-ADM + ORC-EMOP-MESES (21/12/2026) ====================
+     EMOP para administradores, guardada na nuvem, um banco por mês:
+       emopMeses/{AAAAMM}            -> resumo (contagens, data). Qualquer usuário logado só consegue saber se o mês existe.
+       emopMeses/{AAAAMM}/partes/*   -> dados (dipr_, ins_, comp_) e _quem (quem enviou). Só o administrador lê.
+     Quando QUALQUER usuário importa a EMOP de um mês que ainda não está na nuvem, o programa envia uma cópia
+     (o administrador passa a ter todos os meses em uso). O resumo é gravado por último: só então o mês fica valendo.
+     Administrador: botão "☁️ Bancos EMOP na nuvem" (lista os meses, quem enviou, carregar) e carga automática do
+     mês mais recente quando não há EMOP importada no navegador. A cópia antiga programas/orcamento/emopAdm continua lida. -->
 <script>
 (function(){
   var ADMINS = ['wfajardoeng@gmail.com', 'igororcobras@gmail.com'];   /* igual a admin() nas regras e a window.ADMINS */
@@ -15328,12 +15336,27 @@ setInterval(function(){ try{ garantirBtnInstr(); }catch(e){} }, 1200);
     var c = ctx();
     return !!(c && !window.TC_VER_COMO_USUARIO && ADMINS.indexOf(String(c.eu.email || '').toLowerCase()) >= 0);
   }
-  function col(fs, d){ return fs.collection(d, 'programas', 'orcamento', 'emopAdm'); }
+  function fmtN(n){ return Number(n || 0).toLocaleString('pt-BR'); }
   function pad(n){ return ('000' + n).slice(-4); }
   function fatiar(arr, n){ var out = []; for(var i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n)); return out; }
   function setInfo(txt){ var el = document.getElementById('infoBancoEmop'); if(el) el.textContent = txt; }
+  function rotuloMes(m){ return m ? m.slice(4, 6) + '/' + m.slice(0, 4) : '?'; }
+  function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(ch){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]; }); }
 
-  /* --- o que vai para a nuvem: só a EMOP (não SINAPI nem SCO) --- */
+  /* mês do banco: pelos nomes dos arquivos da EMOP (DIPR1126, MAT1126, COMP1126, REUT1126, Ref1126.zip...)
+     ou, se não houver, pelo campo "Data Base EMOP" (MM/AAAA). Devolve 'AAAAMM' ou ''. */
+  function mesDosArquivos(nomes){
+    for(var i = 0; i < nomes.length; i++){
+      var m = /(?:^|[^A-Z])(?:DIPR|MAT|COMP|REUT|REF|BOL|ELEM|EMOP)(\d{2})(\d{2})(?!\d)/i.exec(String(nomes[i]).split('/').pop());
+      if(m && +m[1] >= 1 && +m[1] <= 12) return '20' + m[2] + m[1];
+    }
+    var db = String((document.getElementById('dataBaseEMOP') || {}).value || '').trim();
+    var d = /^(\d{2})\/(\d{4})$/.exec(db);
+    if(d && +d[1] >= 1 && +d[1] <= 12) return d[2] + d[1];
+    return '';
+  }
+
+  /* só a EMOP (sem SINAPI e SCO) */
   function bancoEmopAtual(){
     var ins = [];
     (extraDBs || []).forEach(function(d){ if(NOME_INS.indexOf(d.name) >= 0) ins = d.items || []; });
@@ -15346,87 +15369,195 @@ setInterval(function(){ try{ garantirBtnInstr(); }catch(e){} }, 1200);
     return { dipr: catalog || [], ins: ins, comp: comp };
   }
 
-  /* --- gravar (botão, só administrador) --- */
-  async function guardarNaNuvem(){
-    var c = ctx();
-    if(!souAdm()){ alert('Só o administrador pode guardar a EMOP na nuvem.'); return; }
-    var b = bancoEmopAtual();
-    if(!b.dipr.length){ alert('Importe primeiro a EMOP do mês (🗂️ Atualizar EMOP) neste navegador.'); return; }
-    if(!confirm('Guardar a EMOP na nuvem?\n\nFica disponível só para os administradores (' + b.dipr.length + ' serviços, ' + b.ins.length + ' insumos, ' + Object.keys(b.comp).length + ' composições). Usuários comuns não recebem.')) return;
+  function refMes(fs, d, mes){ return fs.doc(d, 'emopMeses', mes); }
+  function colPartes(fs, d, mes){ return fs.collection(d, 'emopMeses', mes, 'partes'); }
 
-    var fs = c.fb.fs, d = c.fb.d;
-    var pD = fatiar(b.dipr, PARTE_DIPR), pI = fatiar(b.ins, PARTE_DIPR), pC = fatiar(Object.keys(b.comp), PARTE_COMP);
-    var total = pD.length + pI.length + pC.length, feito = 0;
-    var aviso = function(){ setInfo('☁️ Guardando EMOP na nuvem: ' + feito + ' de ' + total + ' partes...'); };
-    aviso();
-    try{
-      for(var i = 0; i < pD.length; i++){ await fs.setDoc(fs.doc(col(fs, d), 'dipr_' + pad(i)), {tipo:'dipr', dados: JSON.stringify(pD[i])}); feito++; aviso(); }
-      for(var j = 0; j < pI.length; j++){ await fs.setDoc(fs.doc(col(fs, d), 'ins_' + pad(j)), {tipo:'ins', dados: JSON.stringify(pI[j])}); feito++; aviso(); }
-      for(var k = 0; k < pC.length; k++){
-        var parte = {}; pC[k].forEach(function(key){ parte[key] = b.comp[key]; });
-        await fs.setDoc(fs.doc(col(fs, d), 'comp_' + pad(k)), {tipo:'comp', dados: JSON.stringify(parte)}); feito++; aviso();
-      }
-      /* o _meta é gravado por último: só então a cópia fica válida */
-      await fs.setDoc(fs.doc(col(fs, d), '_meta'), {
-        versao: 1, nDipr: pD.length, nIns: pI.length, nComp: pC.length,
-        nItensDipr: b.dipr.length, nItensIns: b.ins.length, nCompTotal: Object.keys(b.comp).length,
-        gravadoEm: new Date().toISOString(), gravadoPor: c.eu.email || ''
-      });
-      setInfo('☁️ EMOP guardada na nuvem (só administradores) • ' + b.dipr.length + ' serviços');
-      alert('✅ EMOP guardada na nuvem. Ela será carregada automaticamente quando um administrador entrar neste programa.');
-    }catch(e){
-      console.error(e);
-      setInfo('❌ Não foi possível guardar a EMOP na nuvem: ' + ((e && (e.code || e.message)) || e));
-      alert('❌ Não foi possível guardar a EMOP na nuvem. Confira se as regras do Firestore (programas/orcamento/emopAdm) já foram publicadas.\n\n' + ((e && (e.code || e.message)) || e));
+  /* grava um mês; o resumo vai por último */
+  async function gravarMes(mes, b, aviso){
+    var c = ctx(), fs = c.fb.fs, d = c.fb.d;
+    var pD = fatiar(b.dipr, PARTE_DIPR), pI = fatiar(b.ins, PARTE_DIPR), chaves = Object.keys(b.comp), pC = fatiar(chaves, PARTE_COMP);
+    var total = pD.length + pI.length + pC.length + 1, feito = 0;
+    var passo = function(){ feito++; if(aviso) aviso(feito, total); };
+    var col = colPartes(fs, d, mes);
+    for(var i = 0; i < pD.length; i++){ await fs.setDoc(fs.doc(col, 'dipr_' + pad(i)), {dados: JSON.stringify(pD[i])}); passo(); }
+    for(var j = 0; j < pI.length; j++){ await fs.setDoc(fs.doc(col, 'ins_' + pad(j)), {dados: JSON.stringify(pI[j])}); passo(); }
+    for(var k = 0; k < pC.length; k++){
+      var parte = {}; pC[k].forEach(function(key){ parte[key] = b.comp[key]; });
+      await fs.setDoc(fs.doc(col, 'comp_' + pad(k)), {dados: JSON.stringify(parte)}); passo();
     }
+    await fs.setDoc(fs.doc(col, '_quem'), {uid: c.eu.uid || '', email: c.eu.email || '', nome: c.eu.nome || c.eu.apelido || '', enviadoEm: new Date().toISOString()}); passo();
+    await fs.setDoc(refMes(fs, d, mes), {
+      versao: 1, mes: mes, nDipr: pD.length, nIns: pI.length, nComp: pC.length,
+      nItensDipr: b.dipr.length, nItensIns: b.ins.length, nCompTotal: chaves.length,
+      enviadoEm: new Date().toISOString(), enviadoPorUid: c.eu.uid || ''
+    });
   }
 
-  /* --- carregar (automático, só administrador) --- */
-  async function carregarDaNuvem(){
+  async function mesExiste(mes){
+    var c = ctx(), fs = c.fb.fs, d = c.fb.d;
+    var s = await fs.getDoc(refMes(fs, d, mes));
+    return s.exists();
+  }
+
+  /* ---------- envio automático depois de cada importação (todos os usuários) ---------- */
+  var enviando = false;
+  async function aposImportar(ev){
     var c = ctx();
-    if(!souAdm()) return false;
-    var fs = c.fb.fs, d = c.fb.d;
-    var snap = await fs.getDocs(col(fs, d));
-    var docs = {};
-    snap.forEach(function(x){ docs[x.id] = x.data(); });
-    var meta = docs['_meta'];
-    if(!meta) return false;
+    if(!c || enviando) return;
+    var nomes = (ev && ev.detail && ev.detail.nomes) || [];
+    var mes = mesDosArquivos(nomes);
+    var st = document.getElementById('statusImportEmop');
+    var linha = function(t){ if(st){ st.style.display = 'block'; st.textContent = (st.textContent || '').replace(/\n☁️.*$/s, '') + '\n☁️ ' + t; } };
+    if(!mes){ linha('Mês do banco não identificado pelos nomes dos arquivos: a cópia para o administrador não foi enviada. Preencha "Data Base EMOP" (MM/AAAA) e importe de novo.'); return; }
+    var b = bancoEmopAtual();
+    if(!b.dipr.length) return;
+    enviando = true;
+    try{
+      if(await mesExiste(mes)){ linha('O administrador já tem a EMOP ' + rotuloMes(mes) + '.'); return; }
+      await gravarMes(mes, b, function(f, t){ linha('Enviando a EMOP ' + rotuloMes(mes) + ' para o administrador do site: ' + f + ' de ' + t + ' partes...'); });
+      linha('EMOP ' + rotuloMes(mes) + ' enviada para o administrador do site.');
+    }catch(e){
+      console.error('[EMOP-MESES] não enviou:', e);
+      linha('Não foi possível enviar a EMOP ' + rotuloMes(mes) + ' para o administrador (' + ((e && (e.code || e.message)) || e) + '). O seu banco continua importado normalmente.');
+    }finally{ enviando = false; }
+  }
+  document.addEventListener('tc-emop-importado', aposImportar);
+
+  /* ---------- administrador: carregar um mês ---------- */
+  async function carregarMes(mes){
+    var c = ctx(), fs = c.fb.fs, d = c.fb.d;
+    var meta = (await fs.getDoc(refMes(fs, d, mes))).data();
+    if(!meta) throw new Error('mês ' + rotuloMes(mes) + ' não encontrado');
+    var snap = await fs.getDocs(colPartes(fs, d, mes));
+    var docs = {}; snap.forEach(function(x){ docs[x.id] = x.data(); });
     var dipr = [], ins = [], comp = {}, i;
     for(i = 0; i < meta.nDipr; i++) dipr = dipr.concat(JSON.parse(docs['dipr_' + pad(i)].dados));
     for(i = 0; i < meta.nIns; i++) ins = ins.concat(JSON.parse(docs['ins_' + pad(i)].dados));
     for(i = 0; i < meta.nComp; i++) Object.assign(comp, JSON.parse(docs['comp_' + pad(i)].dados));
-    await aplicarDadosEmop(dipr, ins, comp, { origem: 'nuvem-admin', importadoEm: meta.gravadoEm });
-    setInfo('EMOP • ' + fmtNum(dipr.length) + ' serviços + ' + fmtNum(ins.length) + ' insumos + ' + fmtNum(Object.keys(comp).length) + ' composições • guardada na nuvem (só administradores)');
+    await window.aplicarDadosEmop(dipr, ins, comp, { origem: 'nuvem-admin', importadoEm: meta.enviadoEm, mes: mes });
+    var db = document.getElementById('dataBaseEMOP'); if(db) db.value = rotuloMes(mes);
+    setInfo('EMOP ' + rotuloMes(mes) + ' • ' + fmtN(dipr.length) + ' serviços + ' + fmtN(ins.length) + ' insumos + ' + fmtN(Object.keys(comp).length) + ' composições • da nuvem (só administradores)');
+  }
+
+  /* cópia antiga (antes dos meses) */
+  async function carregarCopiaAntiga(){
+    var c = ctx(), fs = c.fb.fs, d = c.fb.d;
+    var snap = await fs.getDocs(fs.collection(d, 'programas', 'orcamento', 'emopAdm'));
+    var docs = {}; snap.forEach(function(x){ docs[x.id] = x.data(); });
+    var meta = docs['_meta']; if(!meta) return false;
+    var dipr = [], ins = [], comp = {}, i;
+    for(i = 0; i < meta.nDipr; i++) dipr = dipr.concat(JSON.parse(docs['dipr_' + pad(i)].dados));
+    for(i = 0; i < meta.nIns; i++) ins = ins.concat(JSON.parse(docs['ins_' + pad(i)].dados));
+    for(i = 0; i < meta.nComp; i++) Object.assign(comp, JSON.parse(docs['comp_' + pad(i)].dados));
+    await window.aplicarDadosEmop(dipr, ins, comp, { origem: 'nuvem-admin', importadoEm: meta.gravadoEm });
+    setInfo('EMOP • ' + fmtN(dipr.length) + ' serviços • da nuvem (cópia antiga, só administradores)');
     return true;
   }
 
-  function jaTemEmopLocal(){ var m = window._emopImportMeta; return !!(m && m.origem === 'importado'); }
+  async function listarMeses(){
+    var c = ctx(), fs = c.fb.fs, d = c.fb.d;
+    var snap = await fs.getDocs(fs.collection(d, 'emopMeses'));
+    var out = []; snap.forEach(function(x){ var v = x.data(); v.mes = x.id; out.push(v); });
+    out.sort(function(a, b){ return a.mes < b.mes ? 1 : -1; });
+    return out;
+  }
+
+  /* ---------- administrador: guardar o banco deste navegador como um mês ---------- */
+  async function guardarNaNuvem(){
+    if(!souAdm()){ alert('Só o administrador pode guardar a EMOP na nuvem por este botão.'); return; }
+    var b = bancoEmopAtual();
+    if(!b.dipr.length){ alert('Importe primeiro a EMOP do mês (🗂️ Atualizar EMOP) neste navegador.'); return; }
+    var sug = mesDosArquivos([]) || '';
+    var r = prompt('Mês deste banco EMOP (MM/AAAA):', sug ? rotuloMes(sug) : '');
+    var m = /^(\d{2})\/(\d{4})$/.exec(String(r || '').trim());
+    if(!m){ if(r !== null) alert('Informe o mês no formato MM/AAAA (ex: 11/2026).'); return; }
+    var mes = m[2] + m[1];
+    try{
+      if(await mesExiste(mes) && !confirm('A EMOP ' + rotuloMes(mes) + ' já está na nuvem. Substituir pela deste navegador?')) return;
+      await gravarMes(mes, b, function(f, t){ setInfo('☁️ Guardando EMOP ' + rotuloMes(mes) + ' na nuvem: ' + f + ' de ' + t + ' partes...'); });
+      setInfo('☁️ EMOP ' + rotuloMes(mes) + ' guardada na nuvem (só administradores)');
+      alert('✅ EMOP ' + rotuloMes(mes) + ' guardada na nuvem.');
+    }catch(e){
+      console.error(e);
+      alert('❌ Não foi possível guardar a EMOP na nuvem. Confira se as regras do Firestore (emopMeses) já foram publicadas.\n\n' + ((e && (e.code || e.message)) || e));
+    }
+  }
+
+  /* ---------- administrador: janela com todos os meses ---------- */
+  async function abrirMeses(){
+    var ant = document.getElementById('modalEmopMeses'); if(ant) ant.remove();
+    var m = document.createElement('div');
+    m.id = 'modalEmopMeses';
+    m.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:13000;display:flex;align-items:center;justify-content:center;padding:12px';
+    m.innerHTML = '<div style="background:white;border-radius:12px;width:98%;max-width:820px;max-height:90vh;overflow:auto;padding:14px">' +
+      '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><b style="font-size:13px">☁️ Bancos EMOP na nuvem (só administradores)</b>' +
+      '<button class="btn btn-ghost" style="margin-left:auto" onclick="document.getElementById(\'modalEmopMeses\').remove()">Fechar</button></div>' +
+      '<div style="font-size:10px;color:#475569;margin-bottom:8px">Cada mês entra aqui quando o primeiro usuário (ou você) importa a EMOP daquele mês. "Carregar" troca a EMOP deste navegador pela do mês escolhido.</div>' +
+      '<div id="emopMesesCorpo" style="font-size:11px">Carregando...</div></div>';
+    m.onclick = function(e){ if(e.target === m) m.remove(); };
+    document.body.appendChild(m);
+    var corpo = document.getElementById('emopMesesCorpo');
+    try{
+      var lista = await listarMeses();
+      if(!lista.length){ corpo.innerHTML = 'Nenhum mês na nuvem ainda.'; return; }
+      var c = ctx(), fs = c.fb.fs, d = c.fb.d;
+      var quem = await Promise.all(lista.map(function(v){ return fs.getDoc(fs.doc(colPartes(fs, d, v.mes), '_quem')).then(function(s){ return s.exists() ? s.data() : {}; }).catch(function(){ return {}; }); }));
+      corpo.innerHTML = '<table style="width:100%;border-collapse:collapse"><thead><tr style="background:#f1f5f9;text-align:left">' +
+        '<th style="padding:4px">Mês</th><th style="padding:4px">Serviços</th><th style="padding:4px">Insumos</th><th style="padding:4px">Composições</th><th style="padding:4px">Enviado por</th><th style="padding:4px">Em</th><th></th></tr></thead><tbody>' +
+        lista.map(function(v, i){
+          var q = quem[i] || {};
+          return '<tr style="border-top:1px solid #e2e8f0"><td style="padding:4px;font-weight:800">' + rotuloMes(v.mes) + '</td>' +
+            '<td style="padding:4px">' + fmtN(v.nItensDipr || 0) + '</td><td style="padding:4px">' + fmtN(v.nItensIns || 0) + '</td><td style="padding:4px">' + fmtN(v.nCompTotal || 0) + '</td>' +
+            '<td style="padding:4px">' + esc(q.nome || q.email || '?') + (q.email && q.nome ? '<br><span style="color:#64748b">' + esc(q.email) + '</span>' : '') + '</td>' +
+            '<td style="padding:4px">' + esc(v.enviadoEm ? new Date(v.enviadoEm).toLocaleString('pt-BR') : '') + '</td>' +
+            '<td style="padding:4px"><button class="btn btn-primary" style="padding:2px 8px;font-size:10px" data-mes="' + esc(v.mes) + '">Carregar</button></td></tr>';
+        }).join('') + '</tbody></table>';
+      corpo.querySelectorAll('button[data-mes]').forEach(function(bt){
+        bt.onclick = async function(){
+          bt.disabled = true; bt.textContent = 'Carregando...';
+          try{ await carregarMes(bt.getAttribute('data-mes')); m.remove(); }
+          catch(e){ alert('❌ ' + ((e && e.message) || e)); bt.disabled = false; bt.textContent = 'Carregar'; }
+        };
+      });
+    }catch(e){
+      corpo.innerHTML = '❌ Não foi possível ler a nuvem (' + esc((e && (e.code || e.message)) || e) + '). Confira se as regras do Firestore (emopMeses) já foram publicadas.';
+    }
+  }
+
+  function jaTemEmopLocal(){ var mt = window._emopImportMeta; return !!(mt && mt.origem === 'importado'); }
 
   async function aoEntrar(){
     if(!souAdm()) return;
-    /* botão de gravação (só administrador) */
     var bar = document.getElementById('barEmop');
-    if(bar && !document.getElementById('btnGuardarEmopNuvem')){
-      var b = document.createElement('button');
-      b.id = 'btnGuardarEmopNuvem'; b.className = 'btn';
-      b.style.cssText = 'padding:3px 7px;font-size:9px;font-weight:800;background:#0f172a;color:white';
-      b.title = 'Só administradores: guarda a EMOP importada neste navegador na nuvem, para carregar em qualquer navegador de administrador';
-      b.textContent = '☁️ Guardar EMOP para administradores';
-      b.onclick = guardarNaNuvem;
-      bar.appendChild(b);
+    if(bar && !document.getElementById('btnEmopMeses')){
+      var b1 = document.createElement('button');
+      b1.id = 'btnEmopMeses'; b1.className = 'btn';
+      b1.style.cssText = 'padding:3px 7px;font-size:9px;font-weight:800;background:#0f172a;color:white';
+      b1.title = 'Só administradores: todos os meses da EMOP enviados pelos usuários e por você';
+      b1.textContent = '☁️ Bancos EMOP na nuvem';
+      b1.onclick = abrirMeses;
+      bar.appendChild(b1);
+      var b2 = document.createElement('button');
+      b2.id = 'btnGuardarEmopNuvem'; b2.className = 'btn';
+      b2.style.cssText = 'padding:3px 7px;font-size:9px;font-weight:800;background:#334155;color:white';
+      b2.title = 'Só administradores: guarda na nuvem a EMOP importada neste navegador, informando o mês';
+      b2.textContent = '☁️ Guardar EMOP deste navegador';
+      b2.onclick = guardarNaNuvem;
+      bar.appendChild(b2);
     }
-    /* carrega a cópia da nuvem, sem atrapalhar uma EMOP importada aqui */
     setTimeout(async function(){
       try{
         if(jaTemEmopLocal()) return;
-        if(catalog && catalog.length && window._emopImportMeta && window._emopImportMeta.origem === 'nuvem-admin') return;
-        await carregarDaNuvem();
-      }catch(e){ console.error('[EMOP-ADM] não carregou da nuvem:', e); }
+        if(window._emopImportMeta && window._emopImportMeta.origem === 'nuvem-admin') return;
+        var lista = await listarMeses();
+        if(lista.length) await carregarMes(lista[0].mes);
+        else await carregarCopiaAntiga();
+      }catch(e){ console.error('[EMOP-MESES] não carregou da nuvem:', e); }
     }, 1500);
   }
 
   document.addEventListener('tc-orc-pronto', aoEntrar);
-  window.guardarEmopNaNuvem = guardarNaNuvem;   /* usado nos testes */
+  window.__emopMeses = { mesDosArquivos: mesDosArquivos, aposImportar: aposImportar, guardarNaNuvem: guardarNaNuvem, carregarMes: carregarMes, listarMeses: listarMeses, abrirMeses: abrirMeses };   /* usado nos testes */
 })();
 </script>
 <!-- FIM PATCH ORC-EMOP-ADM -->
