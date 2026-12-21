@@ -30,7 +30,10 @@ const PROGRAMAS = [
   {prog: 'residencial',  campo: 'residencialAtivo',  pedido: 'residencialSolicitado',  nome: 'Projeto Residencial', privado: true}
 ];
 const PARTE = 900 * 1024;               // limite do Firestore: 1 MiB por documento
-const FORA_DO_SITE = new Set(['.git', '.github', 'scripts', 'node_modules', 'firestore.rules', 'README.md', '_site', '_privados']);
+const FORA_DO_SITE = new Set(['.git', '.github', 'scripts', 'node_modules', 'firestore.rules', 'README.md', '_site', '_privados',
+  /* PROT-03 (21/12/2026): material interno e projetos de clientes que nenhum programa abre */
+  '.claude', 'CLAUDE.md', 'engenharia', 'workers', 'firestore-COM-compartilhamento-intertravado.rules',
+  'Estrada_do_Mirante_pavimento_projeto.json', 'Terra_Firme_pavimento_TODAS_AS_RUAS.json']);
 
 const RAIZ = path.resolve(__dirname, '..', '..');
 /* texto dos especialistas para o assistente gratuito (sempre igual ao .claude/agents/) */
@@ -121,6 +124,8 @@ async function enviarFirestore(pacotes){
   const pacotes = [];
   for(const p of lista){
     let html = fs.readFileSync(path.join(RAIZ, p.prog, 'index.html'), 'utf8');
+    /* PROT-03: guias internos de IA (GUIA-IA) não vão para o cliente */
+    html = html.replace(/<!-- GUIA-IA:INICIO[\s\S]*?<!-- GUIA-IA:FIM[\s\S]*?-->/g, '');
     if(!semEmb){ const r = await embaralharHTML(html, p.prog); html = r.html; console.log(`${p.prog}: ${r.n} script(s) embaralhado(s)` + (r.falhas ? `, ${r.falhas} mantido(s) como estavam` : '')); }
     const buf = Buffer.from(html, 'utf8');
     pacotes.push(Object.assign({}, p, {gz: zlib.gzipSync(buf, {level: 9}), versao: crypto.createHash('sha256').update(buf).digest('hex').slice(0, 16)}));

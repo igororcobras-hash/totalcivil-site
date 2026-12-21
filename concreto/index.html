@@ -577,9 +577,9 @@ body.ios .field input,.ios .field select{font-size:16px;}
       <div class="field"><label>Comprimento L (m)</label>
         <input type="number" id="est_L" value="12" step="0.5" min="1" oninput="calcEstaca()">
         <span class="unit">Penetração na camada resistente</span></div>
-      <div class="field"><label>Carga por estaca Nk (kN)</label>
+      <div class="field"><label>Carga do pilar no bloco Nk (kN)</label>
         <input type="number" id="est_Nk" value="500" step="50" oninput="calcEstaca()">
-        <span class="unit">Carga de cada pilar</span></div>
+        <span class="unit">Carga total do bloco (o programa divide pelas estacas)</span></div>
       <div class="field"><label>Nº de estacas por bloco</label>
         <select id="est_n" onchange="calcEstaca()">
           <option value="1">1 — unipé</option>
@@ -596,6 +596,28 @@ body.ios .field input,.ios .field select{font-size:16px;}
       <div class="field"><label>Espaçamento (× D)</label>
         <input type="number" id="est_esp" value="2.5" step="0.1" min="2" oninput="calcEstaca()">
         <span class="unit">Norma: mín. 2,5D entre eixos</span></div>
+      <div class="field"><label>N<sub>SPT</sub> na ponta (Np)</label>
+        <input type="number" id="est_Np" value="" placeholder="SPT médio" step="1" min="0" oninput="calcEstaca()">
+        <span class="unit">Sondagem na cota da ponta</span></div>
+      <div class="field"><label>N<sub>SPT</sub> médio do fuste (Nl)</label>
+        <input type="number" id="est_Nl" value="" placeholder="SPT médio" step="1" min="0" oninput="calcEstaca()">
+        <span class="unit">Média ao longo do comprimento L</span></div>
+      <div class="field"><label>Ponta da estaca escavada</label>
+        <select id="est_ponta" onchange="calcEstaca()">
+          <option value="solo" selected>Em solo, limpeza garantida (Rp ≤ Rs)</option>
+          <option value="nao">Contato não garantido (Rp = 0)</option>
+          <option value="rocha">Em rocha, limpeza garantida (sem limite)</option>
+        </select>
+        <span class="unit">Hélice, escavada e Strauss</span></div>
+      <div class="field"><label>fck da estaca (MPa)</label>
+        <input type="number" id="est_fckE" value="" placeholder="Tabela 4" step="1" min="20" oninput="calcEstaca()">
+        <span class="unit">Vazio = classe da NBR 6122</span></div>
+      <div class="field"><label>Pilar bp (m)</label>
+        <input type="number" id="est_bp" value="0.25" step="0.05" min="0.1" oninput="calcEstaca()">
+        <span class="unit">Menor lado do pilar no bloco</span></div>
+      <div class="field"><label>Pilar hp (m)</label>
+        <input type="number" id="est_hp" value="0.30" step="0.05" min="0.1" oninput="calcEstaca()">
+        <span class="unit">Maior lado do pilar no bloco</span></div>
     </div>
     <div id="est-out" style="margin-top:12px;"></div>
   </div>
@@ -1529,6 +1551,24 @@ const EST_INFO = {
 // K (kPa) e α (razão de atrito) — Aoki & Velloso (1975): argila, silte e areia puros
 const SOLO_AV = {Argiloso:{K:200,a:0.060}, Arenoso:{K:1000,a:0.014}, Siltoso:{K:400,a:0.030}};
 
+// PATCH CON-EST (21/12/2026) — NBR 6122 Tabela 4 (moldadas in loco): fck e γc por classe de agressividade
+// [CAA I/II, CAA III/IV] e tensão (MPa) até a qual a estaca dispensa armadura (null = armada em todo o comprimento).
+const EST_T4 = {
+  helice:{fck:[30,40],gc:[2.7,3.6],sig:6}, escav:{fck:[30,40],gc:[2.7,3.6],sig:6}, strauss:{fck:[20,20],gc:[2.5,2.5],sig:5},
+  franki:{fck:[20,20],gc:[1.8,1.8],sig:null}, raiz:{fck:[20,20],gc:[1.6,1.6],sig:null}, tubulao:{fck:[25,40],gc:[2.2,3.6],sig:5},
+  premold:{fck:[35,40],gc:[1.4,1.4],sig:null}
+};
+const EST_ESCAVADAS = {helice:1, escav:1, strauss:1};   // limite da ponta: NBR 6122 §8.2.1.2
+/* Bloco sobre n estacas (Blévot): r = distância do centro à estaca mais afastada (mesmo arranjo do 3D);
+   a biela nasce dentro do pilar, a uma distância del do centro. */
+function geoBloco(n, e, ap) {
+  if (n===2) return {r:e/2, del:ap/4, k:1.4};
+  if (n===3) return {r:e/Math.sqrt(3), del:0.29*ap, k:1.75};
+  if (n===4) return {r:e/Math.SQRT2, del:ap*Math.SQRT2/4, k:2.1};
+  if (n===5) return {r:1.5*e/Math.SQRT2, del:ap*Math.SQRT2/4, k:2.1};
+  return {r:e, del:ap/4, k:2.1};                          // 6 e 7: hexágono
+}
+
 function setEstaca(t) {
   _tipoEstaca=t;
   document.querySelectorAll('#tipo-estaca-btns button').forEach(b=>b.classList.remove('active'));
@@ -1542,7 +1582,8 @@ function calcEstaca() {
   const p=getP(), info=EST_INFO[_tipoEstaca]||EST_INFO.helice;
   const D_est=V('est_D'), L_est=V('est_L'), Nk=V('est_Nk'), n=parseInt(S('est_n'))||3;
   const esp=V('est_esp'), fck_bl=V('est_fck');
-  const spt=p.spt;
+  const spt=p.spt, lido=id=>{const v=parseFloat(document.getElementById(id)?.value);return isNaN(v)?null:v;};
+  const npIn=lido('est_Np'), nlIn=lido('est_Nl'), Np=npIn===null?spt:npIn, Nl=nlIn===null?spt:nlIn;
 
   // Capacidade de carga — Aoki-Velloso com SPT
   const tipo_solo=S('tipo_solo');
@@ -1552,8 +1593,11 @@ function calcEstaca() {
   const F1=info.f1(D_est), F2=2*F1;
   const Ap = Math.PI*(D_est/2)*(D_est/2); // m²
   const U  = Math.PI*D_est;               // m
-  const Rp_bruto = (K*spt/F1)*Ap;                       // kN
-  const Rs_bruto = (alpha_lat*K*spt/F2)*U*L_est;        // kN (Nl = SPT médio, simplificado)
+  const Rp_calc  = (K*Np/F1)*Ap;                        // kN
+  const Rs_bruto = (alpha_lat*K*Nl/F2)*U*L_est;         // kN
+  // NBR 6122 §8.2.1.2 — estaca escavada: Rp ≤ Rs com a ponta em solo; Rp = 0 sem contato garantido
+  const ponta = EST_ESCAVADAS[_tipoEstaca] ? (S('est_ponta')||'solo') : 'rocha';
+  const Rp_bruto = ponta==='nao' ? 0 : ponta==='solo' ? Math.min(Rp_calc,Rs_bruto) : Rp_calc;
   const R_bruto  = Rp_bruto + Rs_bruto;
   const R_adm    = R_bruto / info.FS;     // kN — admissível
 
@@ -1564,23 +1608,38 @@ function calcEstaca() {
   // Bloco de coroamento — pré-dimensionamento
   const esp_m = esp*D_est;
   const esp_diag = n===1?esp_m:Math.sqrt(2)*esp_m;
-  const h_bl_rec = Math.max(0.3, esp_diag/2);
+  const bpP=Math.max(0.1,lido('est_bp')||0.25), hpP=Math.max(0.1,lido('est_hp')||0.30), gb=geoBloco(n,esp_m,Math.min(bpP,hpP));
+  const desc = p.cob/1000+0.012, braco = Math.max(0.05, gb.r-gb.del);
+  // altura: metade da diagonal, trazida para a faixa de Blévot (biela entre 45° e 55°)
+  let h_bl_rec = Math.max(0.3, esp_diag/2);
+  if (n>1) {
+    const hMin=Math.ceil((braco+desc)*100-1e-6)/100, hMax=Math.floor((braco*Math.tan(55*Math.PI/180)+desc)*100+1e-6)/100;
+    h_bl_rec = Math.max(0.3, hMin, Math.min(h_bl_rec,hMax));
+  }
   const d_bl = Math.max(0.1, h_bl_rec - p.cob/1000 - 0.012);
   // Bielas-tirantes (Blévot), com ap = 0 (conservador): cada estaca externa recebe Fd/n e
   // empurra a biela para o centro; T radial = (Fd/n)·r/d. No bloco de 4 estacas a armadura
   // vai nos lados: T = T_radial/√2 (= Fd·e/8d).
   const Fd_bl = Math.max(p.gfg,p.gfq)*Nk;
-  const rRad = n===1?0 : n===2?esp_m/2 : n===3?esp_m/Math.sqrt(3) : n===4?esp_m/Math.SQRT2 : esp_m;
+  const rRad = n===1?0:gb.r;
   const T_rad = Fd_bl/n*rRad/d_bl;                       // kN
   const T_bl = n===4 ? T_rad/Math.SQRT2 : T_rad;
   const As_bl = T_bl*10/p.fyd;                           // cm² por tirante
 
-  // Verificação à compressão da estaca (tensão ≤ 0,25·fck)
+  // Bielas (Blévot): σ = Fd/(A·sen²θ) no pilar e nas estacas ≤ k·KR·fcd, KR = 0,9
+  const teta = n===1?Math.PI/2:Math.atan(d_bl/braco), tetaG=teta*180/Math.PI, sen2=Math.pow(Math.sin(teta),2);
+  const sigB_lim = gb.k*0.9*fck_bl/p.gc*1000;            // kPa
+  const sigB_pil = Fd_bl/(bpP*hpP*sen2), sigB_est = Fd_bl/(n*Ap*sen2);
+  const angOk = n===1||(tetaG>=44.95&&tetaG<=55.05), bielaOk = n===1||Math.max(sigB_pil,sigB_est)<=sigB_lim;
+
+  // Resistência estrutural da estaca — NBR 6122 Tabela 4: σk ≤ 0,85·fck/(γf·γc)
   const Ac_est=Ap;
-  const sigma_est_adm = 0.25*fck_bl*1000; // kPa
+  const t4=EST_T4[_tipoEstaca]||EST_T4.helice, iC=(p.cl==='III'||p.cl==='IV')?1:0, fckE=lido('est_fckE')||t4.fck[iC], gcE=t4.gc[iC];
+  const sigma_est_adm = 0.85*fckE/(1.4*gcE)*1000; // kPa
   const sigma_est = n>0&&Ac_est>0?Nk/n/Ac_est:0;
   const estOk = sigma_est <= sigma_est_adm;
-  _est={hb:h_bl_rec,db:d_bl,As:As_bl,T:T_bl,n};
+  const semArm = t4.sig!==null && sigma_est<=t4.sig*1000;
+  _est={hb:h_bl_rec,db:d_bl,As:As_bl,T:T_bl,n,teta:tetaG,Rp:Rp_bruto,Rs:Rs_bruto,Radm:R_adm,sigAdm:sigma_est_adm,sigB:[sigB_pil,sigB_est,sigB_lim]};
 
   const div=document.getElementById('est-out'); if(!div)return;
   div.innerHTML=`<div class="g4">
@@ -1596,7 +1655,11 @@ function calcEstaca() {
     ${outCell('As do tirante (cm²)',n===1?'fretagem':fmt(As_bl,2))}
     ${outCell('σ estaca (kPa)',fmt(sigma_est,0),estOk?'ok':'danger')}
     ${outCell('σadm comp. estaca (kPa)',fmt(sigma_est_adm,0))}
-    ${outCell('Status bloco',estOk?'OK':'REVISAR',estOk?'ok':'danger')}
+    ${outCell('Ângulo da biela',n===1?'—':fmt(tetaG,1)+'°',angOk?'ok':'danger')}
+    ${outCell('Biela no pilar (MPa)',n===1?'—':fmt(sigB_pil/1000,1),n===1||sigB_pil<=sigB_lim?'ok':'danger')}
+    ${outCell('Biela na estaca (MPa)',n===1?'—':fmt(sigB_est/1000,1),n===1||sigB_est<=sigB_lim?'ok':'danger')}
+    ${outCell('Limite da biela (MPa)',n===1?'—':fmt(sigB_lim/1000,1))}
+    ${outCell('Status bloco',bielaOk&&angOk?'OK':'REVISAR',bielaOk&&angOk?'ok':'danger')}
   </div>`;
 
   const cap=document.getElementById('est-cap'); if(!cap)return;
@@ -1606,8 +1669,14 @@ function calcEstaca() {
   <div class="val-bar ${esp_m>=2.5*D_est?'ok':'warn'}">
     Espaçamento entre eixos: ${fmt(esp_m,2)} m ${esp_m>=2.5*D_est?'≥':'<'} 2,5D = ${fmt(2.5*D_est,2)} m (NBR 6122 §7.8) → ${esp_m>=2.5*D_est?'OK':'AUMENTAR ESPAÇAMENTO'}
   </div>
+  ${npIn===null||nlIn===null?`<div class="val-bar warn">⚠ ${npIn===null&&nlIn===null?'N<sub>SPT</sub> da ponta e do fuste não informados':npIn===null?'N<sub>SPT</sub> da ponta não informado':'N<sub>SPT</sub> do fuste não informado'}: usado o SPT médio (${fmt(spt,0)}) da aba Solo. Preencha com os valores da sondagem; se a ponta for menos resistente que a média, este resultado fica contra a segurança.</div>`:''}
+  ${Rp_bruto<Rp_calc?`<div class="val-bar warn">Ponta limitada pela NBR 6122 §8.2.1.2 (estaca escavada): Rp calculado ${fmt(Rp_calc,0)} kN → adotado ${fmt(Rp_bruto,0)} kN${ponta==='solo'?' (Rp ≤ Rs)':' (contato não garantido)'}.</div>`:''}
+  <div class="val-bar ${estOk?(t4.sig!==null&&!semArm?'warn':'ok'):'danger'}">
+    Concreto da estaca (NBR 6122, Tabela 4): fck ${fmt(fckE,0)} MPa, γc ${fmt(gcE,1)} → σ = ${fmt(sigma_est/1000,2)} MPa ${estOk?'≤':'>'} ${fmt(sigma_est_adm/1000,2)} MPa. ${!estOk?'AUMENTAR DIÂMETRO OU Nº DE ESTACAS':t4.sig===null?'Estaca armada em todo o comprimento.':semArm?`Até ${fmt(t4.sig,1)} MPa dispensa armadura de compressão (manter a armadura mínima da norma).`:`Acima de ${fmt(t4.sig,1)} MPa: dimensionar armadura longitudinal.`}
+  </div>
+  ${_tipoEstaca==='strauss'&&iC?'<div class="val-bar danger">⚠ A Tabela 4 da NBR 6122 só prevê estaca Strauss nas classes de agressividade I e II. Escolha outro tipo de estaca.</div>':''}
   ${soloAprox?`<div class="val-bar warn">⚠ Solo “${tipo_solo}”: o Aoki-Velloso não se aplica; o cálculo usou os parâmetros de silte. Use prova de carga ou outro método.</div>`:''}
-  <div style="font-size:11px;color:var(--fg3);margin-top:6px;">Aoki-Velloso (Cintra &amp; Aoki, 2010): K=${K} kPa e α=${fmt(alpha_lat*100,1)}% (${soloAprox?'silte':tipo_solo}), F1=${fmt(F1,2)}, F2=${fmt(F2,2)}. Rp = K·Np/F1·Ap; Rs = α·K·Nl/F2·U·L. Armadura do bloco por bielas-tirantes (Blévot) com pilar de dimensão nula (conservador); n=3 e n≥5 com tirante radial. Para projeto executivo, complementar com provas de carga (NBR 12131:2022) ou ensaios PDA.</div>`;
+  <div style="font-size:11px;color:var(--fg3);margin-top:6px;">Aoki-Velloso (Cintra &amp; Aoki, 2010): K=${K} kPa e α=${fmt(alpha_lat*100,1)}% (${soloAprox?'silte':tipo_solo}), F1=${fmt(F1,2)}, F2=${fmt(F2,2)}. Np=${fmt(Np,0)}, Nl=${fmt(Nl,0)}. Rp = K·Np/F1·Ap; Rs = α·K·Nl/F2·U·L. Armadura do bloco por bielas-tirantes (Blévot) com pilar de dimensão nula (conservador); n=3 e n≥5 com tirante radial. Altura do bloco para biela entre 45° e 55°; tensão na biela ≤ k·KR·fcd (k = 1,4; 1,75; 2,1 para 2, 3, 4 ou mais estacas; KR = 0,9). Peso próprio do bloco não incluído na carga. Para projeto executivo, complementar com provas de carga (NBR 12131:2022) ou ensaios PDA.</div>`;
 }
 
 /* ═══════════════════════════════════════════════════════════
