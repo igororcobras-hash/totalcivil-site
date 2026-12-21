@@ -1409,9 +1409,33 @@ function compararOnerado(){
     const key=cl+'|'+chaveSemPrefixo(it.CODIGO);
     if(!indexPorSufixo[key]) indexPorSufixo[key]=it;
   });
-  const espelho=[]; const semPar=[]; let qtdSem=0, qtdCom=0;
+  // ORC-ONERA-02 (18/12/2026): SINAPI e SCO têm o MESMO código nos dois regimes, com dois preços
+  // (CUSTO = sem desoneração, CUSTO_COM = com desoneração). Antes eles caíam na regra da EMOP
+  // (par pelo último caractere do código) e o espelho saía com o mesmo preço ou com um item trocado.
+  const porCodigo={};
+  full.forEach(it=>{ if(it && it.CODIGO!==undefined && !porCodigo[it.CODIGO]) porCodigo[it.CODIGO]=it; });
+  const precoDuplo = it => it && (it.FONTE==='SINAPI' || it.FONTE==='SCO') && it.CUSTO_COM!==undefined && it.CUSTO_COM!==null && it.CUSTO_COM!=='';
+  const espelho=[]; const semPar=[]; const precoMudado=[]; let qtdSem=0, qtdCom=0;
   orc.forEach(l=>{
     if(l.tipo==='TITULO'){ espelho.push(JSON.parse(JSON.stringify(l))); return; }
+    const itCat = porCodigo[l.codigo];
+    if(precoDuplo(itCat)){
+      const cSem=Number(itCat.CUSTO)||0, cCom=Number(itCat.CUSTO_COM)||0;
+      const cAt=parseFloat(String(l.custo).replace(',','.'))||0;
+      let reg = (l.onera==='SEM' || l.onera==='COM') ? l.onera : null;
+      if(!reg){
+        const eSem=Math.abs(cAt-cSem)<0.005, eCom=Math.abs(cAt-cCom)<0.005;
+        if(eSem && !eCom) reg='SEM'; else if(eCom && !eSem) reg='COM';
+        else if(eSem && eCom){ espelho.push(JSON.parse(JSON.stringify(l))); return; } // mesmo preço nos dois regimes
+      }
+      if(!reg){ espelho.push(JSON.parse(JSON.stringify(l))); precoMudado.push(l.codigo); return; }
+      if(reg==='SEM') qtdSem++; else qtdCom++;
+      const alvo = reg==='SEM' ? 'COM' : 'SEM';
+      const novo = JSON.parse(JSON.stringify(l));
+      novo.id = Date.now()+Math.random(); novo.custo = alvo==='COM' ? cCom : cSem; novo.onera = alvo;
+      espelho.push(novo);
+      return;
+    }
     const cl=classDesoneracao(l.codigo);
     if(cl==='SEM') qtdSem++; else if(cl==='COM') qtdCom++;
     if(cl==='SEM' || cl==='COM'){
@@ -1421,7 +1445,7 @@ function compararOnerado(){
       else { espelho.push(JSON.parse(JSON.stringify(l))); semPar.push(l.codigo); }
     } else { espelho.push(JSON.parse(JSON.stringify(l))); }
   });
-  if(qtdSem===0 && qtdCom===0){ alert('Nenhum item do orçamento tem código classificado como Sem (final 0-4) ou Com Desoneração (final A-D). Não é possível gerar o espelho.'); return; }
+  if(qtdSem===0 && qtdCom===0){ alert('Nenhum item do orçamento pôde ser classificado como Sem ou Com Desoneração (EMOP: código com final 0-4 ou A-D; SINAPI/SCO: preço igual ao do banco em um dos regimes). Não é possível gerar o espelho.'); return; }
   const tipoOriginal = qtdSem>=qtdCom ? 'SEM' : 'COM';
   const tipoEspelho = tipoOriginal==='SEM' ? 'COM' : 'SEM';
   const totOriginal = totalOrcArrayComBDI(orc);
@@ -1435,7 +1459,7 @@ function compararOnerado(){
   let modal = `<div id="modalCompara" style="position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:30000;display:flex;align-items:center;justify-content:center;padding:12px">
     <div style="background:white;border-radius:14px;max-width:600px;width:100%;padding:20px;max-height:90vh;overflow:auto">
       <h3 style="text-align:center;margin:0 0 10px">💲 Orçamento Espelho — Onerado x Desonerado</h3>
-      <div style="text-align:center;font-size:9px;color:#64748b;margin-bottom:8px">Gerado consultando o banco DIPR/EMOP: cada item do orçamento atual foi trocado pelo par equivalente do outro tipo (total com BDI)</div>
+      <div style="text-align:center;font-size:9px;color:#64748b;margin-bottom:8px">Gerado consultando os bancos: EMOP pelo par de código do outro tipo; SINAPI e SCO pelo preço do outro regime no mesmo código (total com BDI)</div>
       <div style="display:flex;gap:10px">
         <div style="flex:1;background:#f0fdf4;border:2px solid #22c55e;border-radius:10px;padding:10px;text-align:center">
           <div style="font-size:10px;font-weight:800;color:#166534">ATUAL — ${rotuloOnera(tipoOriginal)}</div>
@@ -1449,6 +1473,7 @@ function compararOnerado(){
       <div style="margin-top:10px;padding:10px;background:#fffbeb;border:2px solid #f59e0b;border-radius:10px;text-align:center;font-size:11px;font-weight:800">
         ${maisBarato ? `Mais barata para esta obra: <b>${maisBarato}</b> — diferença de ${fmt(Math.abs(diff))} (${diffPerc.toFixed(2)}%)` : 'As duas opções resultam no mesmo valor.'}
       </div>
+      ${precoMudado.length ? `<div style="margin-top:10px;font-size:9px;color:#92400e;background:#fff7ed;border:1px solid #fdba74;border-radius:8px;padding:8px"><b>⚠ ${precoMudado.length} item(ns) SINAPI/SCO com preço diferente do banco nos dois regimes</b> (preço alterado à mão ou banco de outro mês) — mantidos iguais nos dois orçamentos: ${precoMudado.join(', ')}</div>` : ''}
       ${semPar.length ? `<div style="margin-top:10px;font-size:9px;color:#92400e;background:#fff7ed;border:1px solid #fdba74;border-radius:8px;padding:8px"><b>⚠ ${semPar.length} item(ns) sem par encontrado no banco de dados</b> — mantidos iguais nos dois orçamentos: ${semPar.join(', ')}</div>` : ''}
       <div style="display:flex;gap:8px;margin-top:14px">
         <button class="btn btn-primary" style="flex:1;background:#22c55e;color:white" onclick="salvarOrcamentoEspelho()">💾 Salvar como novo orçamento</button>

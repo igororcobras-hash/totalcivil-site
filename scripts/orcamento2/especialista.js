@@ -2,11 +2,28 @@
    Engenheiro de custos + advogado de licitações no Orçamento V2.
    - O /assistente.js (data-base="orcamento") busca os trechos da base engenharia/base/orcamento/
      e chama estas FERRAMENTAS, que fazem as contas com os dados do orçamento aberto (a IA só explica).
-   - Valores da lei em 2026: Decreto 12.807/2025 (conferido em 13/12/2026). Ano novo: atualizar LEI abaixo.
+   - Valores da lei por ano: tabela DISPENSA abaixo (2026 = Decreto 12.807/2025, conferido em 13/12/2026). Ano novo: acrescentar a linha.
    Fonte: scripts/orcamento2/especialista.js (colado pelo build.py). */
 (function () {
   'use strict';
-  var LEI = { ano: 2026, dispensaObras: 130984.20, norma: 'Decreto 12.807/2025' };
+  /* ORC2-ESP-04 (18/12/2026): valores por ANO.
+     DISPENSA (art. 75, I): ANO NOVO = acrescentar a linha do decreto publicado (art. 182; divulgado no PNCP).
+     Enquanto o ano corrente não tiver linha, o programa usa o último ano cadastrado e AVISA.
+     CPRB das obras (Lei 14.973/2024, reoneração gradual): 3,60 % em 2025, 2,70 % em 2026, 1,80 % em 2027, extinta em 2028. */
+  var DISPENSA = {
+    2026: { v: 130984.20, norma: 'Decreto 12.807/2025' }
+  };
+  var CPRB = { 2025: 3.60, 2026: 2.70, 2027: 1.80 };
+  function anoAtual() { return new Date().getFullYear(); }
+  function anoDataBase() { var m = /(\d{4})\s*$/.exec(val('dataBaseEMOP')); return m ? Number(m[1]) : anoAtual(); }
+  function lei(ano) {
+    var anos = Object.keys(DISPENSA).map(Number).sort(function (a, b) { return a - b; });
+    var a = ano; while (a > anos[0] && !DISPENSA[a]) a--;
+    if (!DISPENSA[a]) a = anos[0];
+    return { ano: a, anoPedido: ano, dispensaObras: DISPENSA[a].v, norma: DISPENSA[a].norma, oficial: a === ano };
+  }
+  function cprbAno(a) { return a >= 2028 ? 0 : (CPRB[a] != null ? CPRB[a] : 4.50); }
+  var LEI = lei(anoAtual());
   /* faixas do Acórdão TCU 2622/2013 (1º quartil, médio, 3º quartil) — TCU 2014, p. 88 */
   var TCU = [
     ['Construção de edifícios', 20.34, 22.12, 25.00],
@@ -25,6 +42,27 @@
   function cfg() { return window.bdiConfig || { principal: 0, bdi1: 0, bdi2: 0, bdi3: 0 }; }
   /* EMOP: código com sufixo -0..4 = sem desoneração, -A..D = com (regra do programa) */
   function regimeEmop(cod) { var m = /-([0-9A-Za-z])$/.exec(String(cod || '').trim()); if (!m) return null; var c = m[1].toUpperCase(); return '01234'.indexOf(c) >= 0 ? 'SEM' : ('ABCD'.indexOf(c) >= 0 ? 'COM' : null); }
+
+  /* regime do orçamento: EMOP pelo sufixo; SINAPI/SCO (mesmo código, dois preços) pelo preço igual ao do banco */
+  function regimeOrc() {
+    var cat = {}; try { (window.getFullCatalog ? window.getFullCatalog() : []).forEach(function (it) { if (it && !cat[it.CODIGO]) cat[it.CODIGO] = it; }); } catch (e) {}
+    var r = { SEM: 0, COM: 0 };
+    itens().filter(function (x) { return x.tipo === 'ITEM'; }).forEach(function (l) {
+      var g = regimeEmop(l.codigo);
+      if (!g) {
+        if (l.onera === 'SEM' || l.onera === 'COM') g = l.onera;
+        else {
+          var it = cat[l.codigo];
+          if (it && (it.FONTE === 'SINAPI' || it.FONTE === 'SCO') && it.CUSTO_COM != null && it.CUSTO_COM !== '') {
+            var c = num(l.custo), s = Math.abs(c - num(it.CUSTO)) < 0.005, k = Math.abs(c - num(it.CUSTO_COM)) < 0.005;
+            if (s && !k) g = 'SEM'; else if (k && !s) g = 'COM';
+          }
+        }
+      }
+      if (g) r[g]++;
+    });
+    return r;
+  }
 
   /* totais pela MESMA regra do rodapé, mas somados em centavos inteiros (conta independente) */
   function totais() {
@@ -121,6 +159,17 @@
     });
     o.push('Faixas (1º quartil / médio / 3º quartil): ' + TCU.map(function (f) { return f[0] + ' ' + P(f[1]) + ' / ' + P(f[2]) + ' / ' + P(f[3]); }).join('; ') + '.');
     o.push('O BDI deve vir com o demonstrativo das parcelas (AC, S, R, G, DF, L, I); IRPJ e CSLL não entram (Súmula TCU 254).');
+    var rg = regimeOrc(), ano = anoDataBase(), cp = cprbAno(ano);
+    var tab = 'CPRB das obras pela Lei 14.973/2024: 3,60 % em 2025, 2,70 % em 2026, 1,80 % em 2027 e extinta em 2028.';
+    var qual = val('dataBaseEMOP') ? 'ano da data-base ' + val('dataBaseEMOP') : 'ano atual (data-base não informada)';
+    if (rg.COM > rg.SEM) {
+      if (cp > 0) o.push('Orçamento DESONERADO (' + rg.COM + ' item(ns)): a parcela I do BDI leva a CPRB de ' + ano + ' = ' + P(cp) + ' (' + qual + '), e os encargos sociais saem sem os 20 % de INSS. ' + tab + ' Usar 4,50 % hoje infla o preço. As faixas do Acórdão 2622/2013 não contam a CPRB: no desonerado, compare o BDI sem a CPRB e registre a diferença no demonstrativo.');
+      else o.push('Orçamento DESONERADO (' + rg.COM + ' item(ns)) com ' + qual + ': a CPRB das obras acabou em 2028 (Lei 14.973/2024). O regime desonerado deixa de existir; refaça o orçamento no onerado.');
+    } else if (rg.SEM > 0) {
+      o.push('Orçamento ONERADO (' + rg.SEM + ' item(ns)): sem CPRB no BDI (o INSS de 20 % fica nos encargos sociais). ' + (cp > 0 ? 'No desonerado, a CPRB de ' + ano + ' seria ' + P(cp) + '; use "Comparar Onerado x Desonerado" e leve à licitação o menor preço global. ' : '') + tab);
+    } else {
+      o.push('Regime (onerado/desonerado) não identificado nos itens. ' + tab + ' CPRB de ' + ano + ' (' + qual + '): ' + P(cp) + ', só no BDI desonerado.');
+    }
     return o.join('\n');
   }
 
@@ -130,6 +179,8 @@
     var o = ['Valor orçado (total com BDI): ' + R(v) + '.',
       'Inexequível (Lei 14.133, art. 59, § 4º): proposta abaixo de 75 % = ' + R(i75) + ' (desconto acima de 25 %).',
       'Garantia adicional (art. 59, § 5º): proposta abaixo de 85 % = ' + R(g85) + ' (desconto acima de 15 %); a garantia adicional é a diferença entre o orçado e a proposta.'];
+    LEI = lei(anoAtual());
+    if (!LEI.oficial) o.push('ATENÇÃO — o valor de dispensa de ' + LEI.anoPedido + ' ainda não está cadastrado no programa (o decreto de atualização sai no início do ano e é divulgado no PNCP, art. 182). Abaixo vai o valor de ' + LEI.ano + '; confira o valor oficial de ' + LEI.anoPedido + ' antes de enquadrar uma dispensa.');
     if (v <= LEI.dispensaObras) o.push('O valor está dentro do limite de dispensa por valor para obras e serviços de engenharia em ' + LEI.ano + ' (' + R(LEI.dispensaObras) + ', art. 75, I; ' + LEI.norma + '), somando tudo o que o órgão contratar da mesma natureza no exercício (art. 75, § 1º).');
     else o.push('Acima do limite de dispensa por valor de obras em ' + LEI.ano + ' (' + R(LEI.dispensaObras) + ', ' + LEI.norma + '): precisa de licitação (salvo outra hipótese legal de contratação direta).');
     return o.join('\n');
