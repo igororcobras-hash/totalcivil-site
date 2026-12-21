@@ -15435,7 +15435,6 @@ setInterval(function(){ try{ garantirBtnInstr(); }catch(e){} }, 1200);
     for(i = 0; i < meta.nIns; i++) ins = ins.concat(JSON.parse(docs['ins_' + pad(i)].dados));
     for(i = 0; i < meta.nComp; i++) Object.assign(comp, JSON.parse(docs['comp_' + pad(i)].dados));
     await window.aplicarDadosEmop(dipr, ins, comp, { origem: 'nuvem-admin', importadoEm: meta.enviadoEm, mes: mes });
-    try{ localStorage.setItem('tc_emop_adm_mes', mes); }catch(e){}
     var db = document.getElementById('dataBaseEMOP'); if(db) db.value = rotuloMes(mes);
     setInfo('EMOP ' + rotuloMes(mes) + ' • ' + fmtN(dipr.length) + ' serviços + ' + fmtN(ins.length) + ' insumos + ' + fmtN(Object.keys(comp).length) + ' composições • da nuvem (só administradores)');
   }
@@ -15548,13 +15547,11 @@ setInterval(function(){ try{ garantirBtnInstr(); }catch(e){} }, 1200);
     }
     setTimeout(async function(){
       try{
-        /* ORC-EMOP-FIX (21/12/2026): antes, se o administrador já tinha uma EMOP importada neste navegador
-           (mesmo antiga), a nuvem NUNCA era carregada. Agora compara o mês mais recente da nuvem com o último
-           mês carregado aqui (localStorage tc_emop_adm_mes) e carrega quando for diferente. */
+        if(jaTemEmopLocal()) return;
+        if(window._emopImportMeta && window._emopImportMeta.origem === 'nuvem-admin') return;
         var lista = await listarMeses();
-        if(lista.length){
-          if(localStorage.getItem('tc_emop_adm_mes') !== lista[0].mes) await carregarMes(lista[0].mes);
-        } else if(!jaTemEmopLocal()) await carregarCopiaAntiga();
+        if(lista.length) await carregarMes(lista[0].mes);
+        else await carregarCopiaAntiga();
       }catch(e){ console.error('[EMOP-MESES] não carregou da nuvem:', e); }
     }, 1500);
   }
