@@ -15586,6 +15586,32 @@ setInterval(function(){ try{ garantirBtnInstr(); }catch(e){} }, 1200);
 })();
 </script>
 <!-- FIM PATCH ORC-EMOP-ADM -->
+<!-- PATCH ORC-EMOP-FIX-2 (21/12/2026): bloco NOVO no fim; não altera funções existentes.
+     Administrador: ao entrar, carrega o mês mais recente da nuvem se o último carregado aqui for outro. -->
+<script>
+(function(){
+  var ADMS = ['wfajardoeng@gmail.com', 'igororcobras@gmail.com'];
+  document.addEventListener('tc-orc-pronto', function(){
+    setTimeout(async function(){
+      try{
+        var c = window.__tcNuvem;
+        if(!c || !c.eu || window.TC_VER_COMO_USUARIO) return;
+        if(ADMS.indexOf(String(c.eu.email || '').toLowerCase()) < 0) return;
+        var M = window.__emopMeses;
+        if(!M || !M.listarMeses || !M.carregarMes) return;
+        var lista = await M.listarMeses();
+        if(!lista.length) return;
+        var mes = lista[0].mes;
+        var mt = window._emopImportMeta;
+        if(!(mt && mt.origem === 'nuvem-admin' && mt.mes === mes)){
+          if(localStorage.getItem('tc_emop_adm_mes') !== mes) await M.carregarMes(mes);
+        }
+        localStorage.setItem('tc_emop_adm_mes', mes);
+      }catch(e){ console.error('[EMOP-FIX-2] não carregou o mês da nuvem:', e); }
+    }, 2500);
+  });
+})();
+</script>
 <script src="/estado-pagina.js"></script>
 </body>
 </html>
