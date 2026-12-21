@@ -1054,10 +1054,10 @@ function mostrarSelecaoAmbiente(){ if (!_ambienteEscolhido) abrirSelecaoAmbiente
 <div style="display:flex;flex-wrap:wrap">
 <div id="barEmop" style="display:flex;gap:5px;padding:4px 8px;background:#eff6ff;border-bottom:1px solid #e2e8f0;flex-wrap:wrap;align-items:center;flex:1;min-width:320px">
   <span style="font-size:9px;font-weight:800;color:#334155">Banco EMOP:</span>
-  <input type="file" id="fileEmopXLSX" accept=".xlsx,.xls,.dbf" multiple style="display:none">
+  <input type="file" id="fileEmopXLSX" accept=".zip,.xlsx,.xls,.dbf" multiple style="display:none">
   <button class="btn btn-primary" style="padding:3px 7px;font-size:9px;font-weight:800" onclick="document.getElementById('fileEmopXLSX').click()" title="Selecione os arquivos do mês da sua assinatura EMOP: os originais em DBF (DIPR, MAT, REUT e COMP), sem formatar, ou os XLSX (DIPR, Insumos e COMP) - pode selecionar todos juntos">🗂️ Atualizar EMOP (XLSX ou DBF)</button>
   <button class="btn" style="padding:3px 7px;font-size:9px;font-weight:700;background:white;color:#1e293b;border:1px solid #94a3b8" onclick="reverterEmopParaEmbutido()" title="Descarta o banco EMOP que você importou (a EMOP fica vazia até carregar de novo)">🗑️ Descartar EMOP importado</button>
-  <span id="avisoArquivosEmop" style="font-size:9px;color:#1e3a8a;width:100%">📌 Arquivos da EMOP do mês (DBF originais, sem formatar): <b>DIPR</b> (serviços), <b>MAT</b> (insumos), <b>REUT</b> (códigos reutilizados) e <b>COMP</b> (composições). Selecione os 4 juntos.</span>
+  <span id="avisoArquivosEmop" style="font-size:9px;color:#1e3a8a;width:100%">📌 Arquivos da EMOP do mês, como vieram (sem formatar): os 4 <b>.zip</b> (Ref, Mat, Comp, Bol) ou os arquivos <b>DIPR</b> (serviços), <b>MAT</b> (insumos), <b>REUT</b> (códigos reutilizados) e <b>COMP</b> (composições) em DBF ou XLSX. Selecione todos juntos.</span>
   <span id="infoBancoEmop" style="font-size:8px;color:#334155;width:100%">Carregando banco EMOP...</span>
   <div id="statusImportEmop" style="font-size:9px;width:100%;display:none;padding:6px;border-radius:6px"></div>
 </div>
@@ -6941,6 +6941,78 @@ function atualizarMapasInsumosAntigos(insumos){
 }
 window._emopDbf = { itensDeReutDbf: itensDeReutDbf, lerDbf: lerDbf, juntarDescritivoDbf: juntarDescritivoDbf, detectarTipoDbf: detectarTipoDbf, itensDeDbf: itensDeDbf, montarCompDeDbf: montarCompDeDbf };
 
+// ---- ORC-EMOP-ZIP (21/12/2026): aceita os .zip da EMOP como vêm (Ref, Mat, Comp, Bol) e os .xlsx no layout novo ----
+// Leitor de zip sem biblioteca: diretório central + DecompressionStream('deflate-raw') do navegador.
+async function lerZipEmop(buf){
+  var u8 = new Uint8Array(buf), dv = new DataView(buf);
+  var fim = -1;
+  for(var i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--){ if(dv.getUint32(i, true) === 0x06054b50){ fim = i; break; } }
+  if(fim < 0) throw new Error('arquivo zip inválido');
+  var n = dv.getUint16(fim + 10, true), pos = dv.getUint32(fim + 16, true), out = [];
+  for(var k = 0; k < n; k++){
+    if(dv.getUint32(pos, true) !== 0x02014b50) break;
+    var metodo = dv.getUint16(pos + 10, true), tam = dv.getUint32(pos + 20, true);
+    var lNome = dv.getUint16(pos + 28, true), lExtra = dv.getUint16(pos + 30, true), lCom = dv.getUint16(pos + 32, true);
+    var local = dv.getUint32(pos + 42, true);
+    var nome = new TextDecoder('latin1').decode(u8.subarray(pos + 46, pos + 46 + lNome));
+    pos += 46 + lNome + lExtra + lCom;
+    if(/\/$/.test(nome)) continue;
+    out.push({ nome: nome, metodo: metodo, tam: tam, local: local });
+  }
+  out.forEach(function(e){
+    e.dados = async function(){
+      var ini = e.local + 30 + dv.getUint16(e.local + 26, true) + dv.getUint16(e.local + 28, true);
+      var bruto = u8.slice(ini, ini + e.tam);
+      if(e.metodo === 0) return bruto.buffer;
+      if(e.metodo !== 8) throw new Error('compressão não suportada em ' + e.nome);
+      if(!window.DecompressionStream) throw new Error('navegador sem DecompressionStream (atualize o Chrome/Edge)');
+      return await new Response(new Blob([bruto]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
+    };
+  });
+  return out;
+}
+async function expandirZipsEmop(files, relatorio){
+  var saida = [];
+  for(var i = 0; i < files.length; i++){
+    var f = files[i];
+    if(!/\.zip$/i.test(f.name)){ saida.push(f); continue; }
+    try{
+      var ents = await lerZipEmop(await f.arrayBuffer());
+      var base = function(e){ return e.nome.split('/').pop(); };
+      var uteis = ents.filter(function(e){ return /^(DIPR|MAT|REUT|COMP)\d{4}\.(xlsx|xls|dbf)$/i.test(base(e)); });
+      if(!uteis.length) uteis = ents.filter(function(e){ return /\.(xlsx|xls|dbf)$/i.test(base(e)) && !/^(ELEM|EMOP)\d{4}\./i.test(base(e)); });
+      for(var j = 0; j < uteis.length; j++) saida.push(new File([await uteis[j].dados()], base(uteis[j])));
+      relatorio.push('📦 ' + f.name + ': ' + (uteis.length ? 'usado(s) ' + uteis.map(base).join(', ') : 'nenhum arquivo de banco (DIPR, MAT, REUT ou COMP) — ignorado') );
+    }catch(err){
+      console.error(err);
+      relatorio.push('❌ ' + f.name + ': não foi possível abrir o zip — ' + err.message);
+    }
+  }
+  return saida;
+}
+// Planilha .xlsx com as MESMAS colunas do DBF (DIPR: CODIGO, DESCR1..6, UNID, CUSTO; MAT: ELEMENTAR,
+// DESCRICAO, DESCR1..3, UNID, PRECO; COMP; REUT) vira um "DBF" e segue o mesmo caminho do DBF.
+// O xlsx tira os espaços do fim: cada parte do descritivo volta a ter a largura da coluna, para
+// juntarDescritivoDbf saber onde a palavra terminou (parte curta = palavra inteira).
+function planilhaComoDbf(rows){
+  var cab = (rows[0] || []).map(function(x){ return String(x == null ? '' : x).trim().toUpperCase(); });
+  var campos = cab.map(function(nm){ return { nome: nm, tipo: /^(CUSTO|PRECO|PRECO_UNIT|VALOR|QUANTIDADE|PERCENTUAL)$/.test(nm) ? 'N' : 'C' }; });
+  var larg = {};
+  cab.forEach(function(nm, c){ if(/^DESC/.test(nm)){ var m = 0; for(var i = 1; i < rows.length; i++){ var v = rows[i] && rows[i][c]; if(v != null && String(v).length > m) m = String(v).length; } larg[nm] = m; } });
+  var regs = [];
+  for(var i = 1; i < rows.length; i++){
+    var r = rows[i]; if(!r || !String(r[0] == null ? '' : r[0]).trim()) continue;
+    var o = {};
+    cab.forEach(function(nm, c){
+      var v = r[c] == null ? '' : String(r[c]);
+      if(larg[nm] !== undefined){ v = v.replace(/\s+$/, ''); while(v && v.length < larg[nm]) v += ' '; }
+      o[nm] = v;
+    });
+    regs.push(o);
+  }
+  return { campos: campos, regs: regs };
+}
+
 async function processarArquivosEmop(fileList){
   var files = Array.prototype.slice.call(fileList);
   if(!files.length) return;
@@ -6951,13 +7023,25 @@ async function processarArquivosEmop(fileList){
   var compDbf = [];
   var reutDbf = [];
   var leuInsumosDbf = false;
+  var formatoDbf = false;   // ORC-EMOP-ZIP: DBF ou xlsx no layout do DBF
+  files = await expandirZipsEmop(files, relatorio);
 
   for(var i=0;i<files.length;i++){
     var file = files[i];
     try{
+      var dbf = null, t = null, rows = null;
       if(/\.dbf$/i.test(file.name)){
-        var dbf = lerDbf(await file.arrayBuffer());
-        var t = detectarTipoDbf(dbf.campos);
+        dbf = lerDbf(await file.arrayBuffer());
+      } else {
+        rows = await lerPlanilha(file);
+        if(!detectarTipoPlanilha(rows[0])){
+          var pseudo = planilhaComoDbf(rows);
+          if(detectarTipoDbf(pseudo.campos)) dbf = pseudo;
+        }
+      }
+      if(dbf){
+        formatoDbf = true;
+        t = detectarTipoDbf(dbf.campos);
         if(t && t.tipo==='DIPR'){
           novoDipr = (novoDipr||[]).concat(itensDeDbf(dbf, t));
           relatorio.push('🗂️ ' + file.name + ': DIPR — ' + fmtNum(novoDipr.length) + ' itens');
@@ -6976,7 +7060,6 @@ async function processarArquivosEmop(fileList){
         }
         continue;
       }
-      var rows = await lerPlanilha(file);
       var tipo = detectarTipoPlanilha(rows[0]);
       if(tipo==='DIPR'){
         novoDipr = parseDiprOuInsumosSheet(rows);
@@ -7030,7 +7113,7 @@ async function processarArquivosEmop(fileList){
   });
 
   // V1-02-40: lembra os 4 DBF do mês quando algum ficou de fora
-  if(files.some(function(f){ return /\.dbf$/i.test(f.name); })){
+  if(formatoDbf){
     var faltam = [];
     if(novoDipr===null) faltam.push('DIPR (serviços)');
     if(!leuInsumosDbf) faltam.push('MAT (insumos)');
