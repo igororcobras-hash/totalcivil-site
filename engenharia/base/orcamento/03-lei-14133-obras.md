@@ -15,7 +15,7 @@ Palavras: valores 2026, dispensa, limite dispensa, 130.984,20, 65.492,11, grande
 
 ## Orçamento de referência de obras (art. 23)
 Art. 23, § 2º: em obras e serviços de engenharia, o valor estimado (com BDI de referência e encargos sociais) é definido nesta ordem: I — composições com custo menor ou igual à mediana do SINAPI (ou do SICRO para infraestrutura de transportes); II — pesquisa em mídia especializada, tabela de referência aprovada pelo Executivo federal e sites especializados, com data e hora de acesso; III — contratações similares da Administração concluídas ou em execução no último ano, atualizadas por índice; IV — base nacional de notas fiscais eletrônicas.
-Art. 23, § 3º: Municípios, Estados e DF, quando NÃO houver recurso da União, podem usar outros sistemas de custos adotados pelo ente (por isso a EMOP e o SCO são aceitos em Rio das Ostras com recurso próprio).
+Art. 23, § 3º: Municípios, Estados e DF, quando NÃO houver recurso da União, podem usar outros sistemas de custos adotados pelo ente (por isso a EMOP e o SCO são aceitos com recurso próprio do ente que os adota).
 Com recurso federal (convênio, contrato de repasse, emenda), vale também o Decreto 7.983/2013 e o que o instrumento de repasse exigir. [FONTE: Lei 14.133, art. 23, §§ 2º e 3º]
 Palavras: art 23, orcamento de referencia, valor estimado, sinapi, sicro, emop, sco, recurso federal, recurso proprio, mediana, ordem dos parametros
 
@@ -34,15 +34,15 @@ Palavras: inexequivel, inexequibilidade, 75 por cento, 85 por cento, garantia ad
 ## Aditivos: limites de 25 % e 50 % (arts. 124 a 125) e desconto preservado (art. 128)
 Art. 125: o contratado é obrigado a aceitar, nas mesmas condições, acréscimos ou supressões de até 25 % do valor inicial atualizado do contrato; em reforma de edifício ou de equipamento, os acréscimos vão até 50 %.
 Art. 128: em obras e serviços de engenharia, a diferença percentual entre o valor global do contrato e o preço global de referência não pode ser reduzida em favor do contratado por aditivos que mudem a planilha (o desconto da licitação se mantém nos itens novos).
-Item novo no aditivo: preço pelo mesmo banco e data-base do orçamento, com o mesmo desconto. Em Rio das Ostras, o aditivo exige justificativa, planilha comparativa, vantajosidade, limites legais e minuta aprovada pela PGM (Decreto municipal 3.884/2024, art. 173). [FONTE: Lei 14.133, arts. 125 e 128; Decreto RO 3.884/2024, art. 173]
+Item novo no aditivo: preço pelo mesmo banco e data-base do orçamento, com o mesmo desconto. Junte justificativa, planilha comparativa, verificação do limite legal e análise jurídica; confira as exigências do regulamento do seu órgão. [FONTE: Lei 14.133, arts. 125 e 128]
 Palavras: aditivo, acrescimo, supressao, 25 por cento, 50 por cento, reforma, art 125, art 128, desconto no aditivo, item novo
 
 ## Reajuste: índice e data-base do orçamento (art. 25, § 7º e art. 92, § 3º)
-O edital tem de trazer o índice de reajuste, com data-base vinculada à data do orçamento estimado, mesmo em contrato curto (art. 25, § 7º); o contrato repete a cláusula (art. 92, § 3º). O reajuste é anual, contado da data do orçamento. Fórmula usual: R = V × (I − I₀) / I₀, com I₀ = índice do mês do orçamento. Em Rio das Ostras: pedido em até 90 dias da publicação do índice (Dec. 3.884/2024, art. 180); reajuste vale para obras e engenharia (art. 181); planilha, 1 ano de intervalo, decisão em 60 dias, registro por apostila (art. 182). [FONTE: Lei 14.133, arts. 25 e 92; Decreto RO 3.884/2024, arts. 180–182]
+O edital tem de trazer o índice de reajuste, com data-base vinculada à data do orçamento estimado, mesmo em contrato curto (art. 25, § 7º); o contrato repete a cláusula (art. 92, § 3º). O reajuste é anual, contado da data do orçamento. Fórmula usual: R = V × (I − I₀) / I₀, com I₀ = índice do mês do orçamento. Confira no contrato e no regulamento do órgão o prazo para pedir e a forma de registro. [FONTE: Lei 14.133, arts. 25 e 92]
 Palavras: reajuste, indice, incc, data base, apostila, anual, art 25, art 92, reajustamento
 
 ## Revisão (reequilíbrio) × reajuste
-Reajuste = recompor a inflação pelo índice do contrato. Revisão (reequilíbrio econômico-financeiro, art. 124, II, "d") = fato imprevisível ou previsível de consequência incalculável, força maior, fato do príncipe, com planilha e documentos. Variação normal de preço, sozinha, não justifica revisão (Dec. RO 3.884/2024, art. 185, § 5º). [FONTE: Lei 14.133, art. 124, II, "d"; Decreto RO 3.884/2024, art. 185]
+Reajuste = recompor a inflação pelo índice do contrato. Revisão (reequilíbrio econômico-financeiro, art. 124, II, "d") = fato imprevisível ou previsível de consequência incalculável, força maior, fato do príncipe, com planilha e documentos. Variação normal de preço é tratada pelo reajuste; a revisão pede a comprovação do fato e do impacto. [FONTE: Lei 14.133, art. 124, II, "d"]
 Palavras: reequilibrio, revisao, equilibrio economico financeiro, fato imprevisivel, fato do principe, repactuacao
 
 ## Regimes de execução de obras (art. 46)
@@ -54,7 +54,7 @@ A Lei 14.133 manda aplicar os arts. 42 a 49 da LC 123/2006 (preferência e empat
 Palavras: me, epp, microempresa, pequeno porte, lc 123, empate ficto, preferencia
 
 ## Orçamento sigiloso e publicidade
-O orçamento estimado pode ser sigiloso, com justificativa, e fica disponível aos órgãos de controle; deve ser tornado público depois do julgamento (Lei 14.133, art. 24). Em Rio das Ostras: arts. 96 e 97 do Decreto 3.884/2024. As composições de custo unitário, o detalhamento dos encargos sociais e do BDI acompanham o orçamento e o edital; não se usa "verba" (Súmula TCU 258). [FONTE: Lei 14.133, art. 24; Decreto RO 3.884/2024, arts. 96–97; Súmula TCU 258]
+O orçamento estimado pode ser sigiloso, com justificativa, e fica disponível aos órgãos de controle; deve ser tornado público depois do julgamento (Lei 14.133, art. 24). As composições de custo unitário, o detalhamento dos encargos sociais e do BDI acompanham o orçamento e o edital; não se usa "verba" (Súmula TCU 258). [FONTE: Lei 14.133, art. 24; Súmula TCU 258]
 Palavras: orcamento sigiloso, sigilo, publicidade, verba, sumula 258, composicoes no edital
 
 ## Alterações recentes da Lei 14.133 (até 13/12/2026)
@@ -66,9 +66,9 @@ Novidades depois desta data: ver 09-novidades.md. [FONTE: Planalto, consultado e
 Palavras: alteracoes, novidades, lei 15.210, lei 15.266, sicx, lei 15.471, atualizacao da lei, mudou a lei
 
 ## Como o advogado responde
-Diz o artigo e a norma, o que ela exige na prática e o risco (o que o controle interno, a PGM ou o Tribunal de Contas apontaria). Se o dispositivo não estiver nesta base, diz que precisa conferir no texto compilado do Planalto ou no regulamento municipal, sem inventar número de artigo. Não substitui o parecer da Procuradoria (PGM), que faz a análise de juridicidade do edital (Dec. RO 3.884/2024, art. 103).
-Palavras: advogado, juridico, parecer, pgm, procuradoria, juridicidade, posso, e legal, permitido, proibido
+Diz o artigo e a norma, o que ela exige na prática e o risco (o que o controle interno, a procuradoria ou o Tribunal de Contas apontaria). Se o dispositivo não estiver nesta base, diz que precisa conferir no texto compilado do Planalto ou no regulamento municipal, sem inventar número de artigo. Não substitui o parecer da procuradoria ou assessoria jurídica do órgão (Lei 14.133, art. 53).
+Palavras: advogado, juridico, parecer, procuradoria, juridicidade, posso, e legal, permitido, proibido
 
 ## Onde conferir lei, decreto e acórdão (só sites oficiais)
-Regra do dono: lei, decreto, súmula, acórdão e valor só valem se conferidos em site OFICIAL. Leis e decretos federais: planalto.gov.br (texto compilado) e in.gov.br (Diário Oficial da União). Regulamentação da Lei 14.133: gov.br/compras ("lista de atos normativos e estágios de regulamentação"). TCU: tcu.gov.br (súmulas, acórdãos, "Orientações para elaboração de planilhas orçamentárias"). Leis no Congresso: camara.leg.br e senado.leg.br. SINAPI: caixa.gov.br e ibge.gov.br. SICRO: gov.br/dnit. TCE-RJ: tcerj.tc.br. EMOP: rj.gov.br. SCO: prefeitura do Rio (rio.rj.gov.br). Rio das Ostras: riodasostras.rj.gov.br (Jornal Oficial, PGM). Licitações: pncp.gov.br. Blog, site de empresa de licitação, notícia ou resposta de IA servem só como pista, nunca como fonte. No programa, toda lei/artigo que a IA citar e que não esteja nesta base aparece marcado "⚠ Não está na base", e link de site não oficial aparece como "ignore". [PROGRAMA]
+Regra do dono: lei, decreto, súmula, acórdão e valor só valem se conferidos em site OFICIAL. Leis e decretos federais: planalto.gov.br (texto compilado) e in.gov.br (Diário Oficial da União). Regulamentação da Lei 14.133: gov.br/compras ("lista de atos normativos e estágios de regulamentação"). TCU: tcu.gov.br (súmulas, acórdãos, "Orientações para elaboração de planilhas orçamentárias"). Leis no Congresso: camara.leg.br e senado.leg.br. SINAPI: caixa.gov.br e ibge.gov.br. SICRO: gov.br/dnit. Tribunal de Contas do estado: site do tribunal. EMOP: rj.gov.br. SCO: prefeitura do Rio (rio.rj.gov.br). Regra local: diário oficial do seu órgão. Licitações: pncp.gov.br. Blog, site de empresa de licitação, notícia ou resposta de IA servem só como pista, nunca como fonte. No programa, toda lei/artigo que a IA citar e que não esteja nesta base aparece marcado "⚠ Não está na base", e link de site não oficial aparece como "ignore". [PROGRAMA]
 Palavras: fonte oficial, site seguro, onde conferir, planalto, diario oficial, tcu, tce, confiavel, verificar lei

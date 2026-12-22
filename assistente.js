@@ -11,15 +11,39 @@
   /* RAG-01: data-base="orcamento" liga a busca na base /assistente-base/<base>.js (trechos com fonte) e as
      ferramentas do programa (window.TC_ASSIST_FERRAMENTAS); data-titulo = nome do botão/janela;
      data-evento = evento que libera o assistente em programa sem acesso-programa.js (ex.: tc-orc-pronto). */
-  var BASE = me && me.dataset.base, TITULO = (me && me.dataset.titulo) || '', EVT = me && me.dataset.evento;
+  /* AGENTES-01 (22/12/2026): 1 agente por programa. Sem data-base, a base é a do próprio programa (/assistente-base/<programa>.js),
+     sempre junto com o formulário de engenharia (/assistente-base/formulas.js) e a calculadora (/assistente-calculos.js).
+     data-evento="tela" = abre quando as telas de login/ambiente somem (programa entregue pelo carregador.js, que já conferiu o acesso). */
+  if (PROG === 'manutencao' && window.TC_OFFLINE_APP) PROG = 'ocorrencias';
+  var AGENTE = {
+    drenagem: ['Agente de Drenagem', 'drenagem pluvial', 'engenheiro de drenagem e hidrologia', 'Ex.: por que este trecho deu Ø 600?'],
+    drenagem2: ['Agente de Drenagem V2', 'drenagem pluvial', 'engenheiro de drenagem e hidrologia', 'Ex.: por que este trecho está em carga?'],
+    esgoto: ['Agente de Esgoto', 'esgoto sanitário', 'engenheiro sanitarista', 'Ex.: a tensão trativa não atende, o que mudar?'],
+    pavimento: ['Agente de Pavimento Flexível', 'pavimento flexível (DNIT)', 'engenheiro geotécnico e de pavimentação', 'Ex.: meu CBR é 3 %, o que fazer?'],
+    intertravado: ['Agente de Intertravado', 'pavimento intertravado (IP-06/2004)', 'engenheiro de pavimentos intertravados', 'Ex.: uso o Procedimento A ou B?'],
+    concreto: ['Agente de Estruturas', 'fundações e concreto armado', 'engenheiro calculista', 'Ex.: a punção não passou, o que mudar?'],
+    orcamento: ['Especialista em Orçamento', 'orçamento de obras', 'engenheiro de custos', 'Ex.: meu BDI está bom?'],
+    orcamento2: ['Especialista em Orçamento', 'orçamento de obras', 'engenheiro de custos', 'Ex.: meu BDI está bom?'],
+    googleearth: ['Agente de Georreferenciamento', 'fotos, coordenadas e Google Earth', 'especialista em topografia e georreferenciamento', 'Ex.: por que esta foto ficou sem local?'],
+    manutencao: ['Agente de Serviços Públicos', 'manutenção de vias e contratos', 'engenheiro fiscal de manutenção e medição', 'Ex.: quantas toneladas dá um buraco de 3 × 2 m?'],
+    ocorrencias: ['Agente de Ocorrências', 'ocorrências de manutenção em campo, inclusive sem internet', 'engenheiro fiscal de campo', 'Ex.: como envio os relatos para a nuvem?'],
+    visitas: ['Agente de Vistoria', 'vistoria, diário de obra e não conformidades', 'engenheiro fiscal de obras', 'Ex.: como escrevo esta não conformidade?'],
+    residencial: ['Agente Residencial', 'projeto residencial', 'arquiteto e engenheiro de projetos residenciais', 'Ex.: onde pode ficar a fossa?'],
+    'leitor-ocr': ['Agente do Leitor de Texto', 'leitura de texto em imagens e PDF', 'especialista em documentos técnicos', 'Ex.: o texto saiu errado, como melhorar?'],
+    leitorvoz: ['Agente do Leitor em Voz Alta', 'leitura em voz alta', 'especialista em leitura e acessibilidade', 'Ex.: por que não sai som?']
+  };
+  var EU = AGENTE[PROG] || ['', 'engenharia', 'engenheiro', ''];
+  var BASE = (me && me.dataset.base) || (AGENTE[PROG] ? PROG : ''), TITULO = (me && me.dataset.titulo) || EU[0], EVT = me && me.dataset.evento;
   var URL_F = window.TC_ASSIST_URL || '';
   var SDK = 'https://www.gstatic.com/firebasejs/12.19.0/';
+  var LADO = me && me.dataset.lado, SOBE = Number((me && me.dataset.sobe) || 0);
   if (!PROG) return;
   var hist = [], ocupado = false, pan, lista, txt, ultimo = 0, semModelo = false;
   var POL = 'https://text.pollinations.ai/openai', ESPERA = window.__tcaEspera || 31000; /* __tcaEspera: só para teste */
   var AGS = { drenagem: ['eng-drenagem'], drenagem2: ['eng-drenagem'], esgoto: ['eng-sanitarista'], pavimento: ['eng-solos-flexivel'],
     intertravado: ['eng-intertravado'], concreto: ['eng-calculista'], orcamento: ['eng-orcamento'], orcamento2: ['eng-orcamento'],
-    googleearth: ['eng-geo-topografia'], manutencao: ['eng-orcamento', 'eng-solos-flexivel'] };
+    googleearth: ['eng-geo-topografia'], manutencao: ['eng-orcamento', 'eng-solos-flexivel'], ocorrencias: ['eng-solos-flexivel'],
+    visitas: ['eng-orcamento'], residencial: ['eng-calculista', 'eng-sanitarista'] };
   var REGRAS = 'Você é o assistente de engenharia dentro de um programa do site Total Civil (totalcivil.com.br), respondendo a quem está usando o programa.\n' +
     '- Responda sempre em português do Brasil, curto e direto (até ~250 palavras, salvo se pedirem detalhe), com unidades.\n' +
     '- Explique o cálculo, o critério e o que mudar no programa. Use os dados do projeto em CONTEXTO quando ajudarem.\n' +
@@ -29,6 +53,36 @@
     '- Em respostas de dimensionamento, termine lembrando em uma frase que a decisão e a ART são do engenheiro responsável.\n' +
     '- Não fale de preços do site, pagamentos, outros usuários nem do código interno do programa.';
 
+  /* só programas de cálculo; só números e listas de opção (nunca nome, endereço, texto livre, foto ou documento) */
+  var NUMEROS = { concreto: 1, pavimento: 1, intertravado: 1, residencial: 1 };
+  function visivel(e) { return !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden'; }
+  function rotulo(e) {
+    var l = (e.labels && e.labels[0]) || (e.closest('label')) || (e.parentElement && e.parentElement.querySelector('label'));
+    return l ? l.textContent.replace(/\s+/g, ' ').trim().slice(0, 50) : '';
+  }
+  function numerosTela() {
+    var o = [];
+    [].slice.call(document.querySelectorAll('input[type=number],input[inputmode=decimal],select')).forEach(function (e) {
+      if (o.length >= 45 || (pan && pan.contains(e)) || !visivel(e) || e.value === '') return;
+      var r = rotulo(e); if (!r || /cpf|cnpj|telefone|whats|cep|e-?mail|respons|propriet|cliente|usu[aá]rio/i.test(r)) return;
+      var v = e.tagName === 'SELECT' ? (e.options[e.selectedIndex] || {}).text : e.value;
+      if (e.tagName !== 'SELECT' && !/^[-\d.,]+$/.test(v)) return;
+      o.push(r + ' = ' + String(v).slice(0, 40));
+    });
+    return o;
+  }
+  function naoAtende() {
+    var vis = {}, o = [];
+    [].slice.call(document.querySelectorAll('td,li,p,span,div,b,strong')).some(function (e) {
+      if (pan && pan.contains(e)) return false;
+      var t = e.textContent.trim(); if (t.length > 220 || /^(🟥|🟧|🟦|🟩)|^subdimensionad\S*$/i.test(t) || !/n[ãa]o atende|insuficiente|excede|abaixo do m[ií]nimo|acima do limite|subdimensionad/i.test(t) || !visivel(e)) return false;
+      if ([].some.call(e.children, function (c) { return /n[ãa]o atende|insuficiente|excede|abaixo do m[ií]nimo|acima do limite|subdimensionad/i.test(c.textContent); })) return false;
+      var li = e.closest('tr'); t = (li && li.textContent.length < 260 ? li.textContent : t).replace(/\s+/g, ' ').trim();
+      if (!vis[t]) { vis[t] = 1; o.push(t); }
+      return o.length >= 20;
+    });
+    return o;
+  }
   function contexto() {
     try {
       if (typeof window.TC_ASSIST_CONTEXTO === 'function') return String(window.TC_ASSIST_CONTEXTO());
@@ -36,7 +90,8 @@
       var o = {};
       /* eslint-disable no-undef */
       if (typeof P !== 'undefined' && P) { o.criterios = P.crit; o.qtd = { pvs: (P.pvs || []).length, trechos: (P.trechos || P.trs || []).length, ruas: (P.ruas || []).length }; o.nome = P.nome; }
-      if (typeof R !== 'undefined' && R && R.checks) o.verificacao = R.checks.filter(function (c) { return c.st && c.st !== 'ok'; }).slice(0, 30).map(function (c) { return [c.st, c.el, c.par, c.val, c.lim, c.nota].filter(Boolean).join(' | '); });
+      if (typeof R !== 'undefined' && R && R.checks) o.verificacao = R.checks.filter(function (c) { return c.st && c.st !== 'ok'; }).slice(0, 30).map(function (c) { return [c.st, c.onde, c.msg, c.el, c.par, c.val, c.lim, c.nota].filter(Boolean).join(' | '); });
+      if (NUMEROS[PROG]) { o.tela = numerosTela(); var na = naoAtende(); if (na.length) o.avisos = na; }
       return Object.keys(o).length ? JSON.stringify(o).slice(0, 8000) : '';
     } catch (e) { return ''; }
   }
@@ -58,14 +113,26 @@
       .map(function (w) { return /^\d+$/.test(w) ? w : (w.length > 5 ? w.slice(0, 5) : w); });
   }
   var IDX = null;
-  function carregaBase() {
-    if (!BASE) return Promise.resolve(null);
-    if (window.TC_BASE && window.TC_BASE[BASE]) return Promise.resolve(indexar(window.TC_BASE[BASE]));
+  var VB = window.TC_BASE_V || '20261222', cargaBase = null;
+  function pegaBase(nome) {
+    if (window.TC_BASE && window.TC_BASE[nome]) return Promise.resolve(window.TC_BASE[nome]);
     return new Promise(function (ok) {
-      var sc = document.createElement('script'); sc.src = '/assistente-base/' + BASE + '.js?v=' + (window.TC_BASE_V || '20261213');
-      sc.onload = function () { ok(window.TC_BASE && window.TC_BASE[BASE] ? indexar(window.TC_BASE[BASE]) : null); };
+      var sc = document.createElement('script'); sc.src = '/assistente-base/' + nome + '.js?v=' + VB;
+      sc.onload = function () { ok((window.TC_BASE && window.TC_BASE[nome]) || null); };
       sc.onerror = function () { ok(null); }; document.head.appendChild(sc);
     });
+  }
+  function carregaBase() {
+    if (!BASE) return Promise.resolve(null);
+    if (!cargaBase) cargaBase = Promise.all([pegaBase(BASE), pegaBase('formulas')]).then(function (r) {
+      if (!r[0] && !r[1]) { cargaBase = null; return null; }
+      /* o Orçamento V1 e o V2 dividem a base: cada um vê só as instruções da própria tela */
+      var fora = PROG === 'orcamento' ? /-v2#/ : (PROG === 'orcamento2' ? /-v1#/ : null);
+      var t = ((r[0] && r[0].trechos) || []).filter(function (x) { return !(fora && fora.test(x.id)); });
+      ((r[1] && r[1].trechos) || []).forEach(function (x) { x.fx = 1; t.push(x); });
+      return indexar({ trechos: t });
+    });
+    return cargaBase;
   }
   function indexar(B) {
     if (IDX && IDX.B === B) return IDX;
@@ -90,28 +157,56 @@
         var idf = Math.log(1 + (IDX.N - IDX.df[w] + 0.5) / (IDX.df[w] + 0.5));
         sc += idf * f * 2.2 / (f + 1.2 * (0.25 + 0.75 * d.n / IDX.med));
       });
-      return { t: d.t, s: sc };
+      return { t: d.t, s: d.t.fx ? sc * 0.8 : sc };
     }).filter(function (r) { return r.s > 0; }).sort(function (a, b) { return b.s - a.s; });
     if (!res.length) return [];
     var corte = res[0].s * 0.25;   /* tira trechos fracos perto do melhor */
-    return res.filter(function (r) { return r.s >= corte; }).slice(0, k || 5).map(function (r) { return r.t; });
+    k = k || 5; var nf = 0, mf = Math.ceil(k / 2);
+    return res.filter(function (r) { return r.s >= corte && !(r.t.fx && ++nf > mf); }).slice(0, k).map(function (r) { return r.t; });
   }
   /* ferramentas do programa: o programa calcula, a IA só explica */
-  function ferramentas() { var f = window.TC_ASSIST_FERRAMENTAS; return Array.isArray(f) ? f : []; }
-  function rodaFer(f) { try { return String(f.rodar() || '').slice(0, 6000); } catch (e) { return '⚠ ' + f.nome + ': não consegui calcular (' + ((e && e.message) || e) + ').'; } }
+  var ROT = { err: 'ERRO', erro: 'ERRO', warn: 'ALERTA' };
+  var FER_PROJ = [{ id: 'conferir', nome: 'Conferência do projeto aberto', botao: '✅ Conferir projeto', dica: 'Lista os erros e alertas que o programa calculou',
+    palavras: ['confer', 'erro', 'alerta', 'nao atende', 'problema', 'verific', 'em carga', 'esta certo'],
+    rodar: function () {
+      /* eslint-disable-next-line no-undef */
+      var c = (typeof R !== 'undefined' && R && R.checks) || null; if (!c) return 'Abra ou calcule um projeto para eu conferir.';
+      var x = c.filter(function (k) { return k.st && k.st !== 'ok'; }), ne = x.filter(function (k) { return ROT[k.st] === 'ERRO'; }).length;
+      if (!x.length) return 'O programa não acusa erro nem alerta neste projeto (' + c.length + ' verificações). Confira também os dados de entrada: chuva ou população, cotas e critérios.';
+      return ne + ' erro(s) e ' + (x.length - ne) + ' alerta(s) ou aviso(s):\n' + x.sort(function (a, b) { return (ROT[b.st] === 'ERRO') - (ROT[a.st] === 'ERRO'); }).slice(0, 25).map(function (k) {
+        return '• ' + (ROT[k.st] || 'AVISO') + ' — ' + [k.onde, k.msg, k.el, k.par, k.val, k.lim ? 'limite ' + k.lim : '', k.nota].filter(function (t) { return t != null && t !== ''; }).join(' · ').replace(/<[^>]*>/g, ''); }).join('\n') + (x.length > 25 ? '\n… e mais ' + (x.length - 25) + '.' : '');
+    }, pergunta: 'Explique os erros e alertas do meu projeto: o que corrigir primeiro e como fazer no programa.' }];
+  var FER_TELA = [{ id: 'conferir', nome: 'Conferência da tela aberta', botao: '✅ Conferir esta tela', dica: 'Junta o que o programa marcou como não atendido na aba aberta',
+    palavras: ['confer', 'erro', 'nao atende', 'problema', 'verific', 'esta certo'],
+    rodar: function () { var x = naoAtende(); return x.length ? 'O programa marcou nesta tela:\n• ' + x.join('\n• ') : 'Nada marcado como não atendido na aba aberta. Isso não confere as outras abas nem os dados de entrada.'; },
+    pergunta: 'Explique o que não atende nesta tela e o que devo mudar primeiro.' }];
+  function ferramentas() {
+    var f = window.TC_ASSIST_FERRAMENTAS; if (Array.isArray(f)) return f;
+    return /^(drenagem2?|esgoto)$/.test(PROG) ? FER_PROJ : (NUMEROS[PROG] ? FER_TELA : []);
+  }
+  function rodaFer(f, q) { try { return String(f.rodar(q) || '').slice(0, 6000); } catch (e) { return '⚠ ' + f.nome + ': não consegui calcular (' + ((e && e.message) || e) + ').'; } }
   function ferParaPergunta(q) {
     var n = norm(q), sai = [];
     ferramentas().forEach(function (f) {
       var bate = f.sempre || (f.palavras || []).some(function (p) { return n.indexOf(norm(p)) >= 0; });
-      if (bate) sai.push({ f: f, r: rodaFer(f) });
+      if (bate) sai.push({ f: f, r: rodaFer(f, q) });
     });
+    if (ultCalc && /conta|calcul|resultad|formula|valor/.test(n)) sai.push({ f: { nome: 'Última conta feita na Calculadora' }, r: ultCalc });
     return sai;
   }
-  var PAPEIS = function () { return window.TC_ASSIST_PAPEIS || ''; };
+  var ultCalc = '';
+  var PAPEIS = function () {
+    return window.TC_ASSIST_PAPEIS || ('VOCÊ É O AGENTE DESTE PROGRAMA (' + EU[1] + '), atuando como ' + EU[2] + ', e domina o formulário de engenharia civil dos trechos.\n' +
+      '- Pergunta de uso: diga a aba e os passos que estão nos trechos. Pergunta técnica: diga a causa provável, o que mudar primeiro e o efeito.\n' +
+      '- Fórmula: escreva a fórmula, o significado e a unidade de cada variável, quando ela vale e como aplicar passo a passo.\n' +
+      '- Conta: não calcule de cabeça valores para projeto. Use RESULTADOS DO PROGRAMA; se não houver, mostre a fórmula com os valores substituídos e peça para confirmar no botão 🧮 Calculadora.\n' +
+      '- Dado que falta: diga qual é e onde conseguir. Se houver risco a pessoas (desabamento, vala, choque), comece por isolar a área e chamar o responsável.');
+  };
   var REGRAS_RAG = '\n- Use os TRECHOS DA BASE como fonte principal e cite-os como [1], [2]… no fim da frase que os usa. Se os trechos não respondem, diga com clareza que não está na sua base e onde conferir; não invente artigo, valor, código ou acórdão.\n' +
     '- Os valores em RESULTADOS DO PROGRAMA foram calculados pelo programa: use-os como estão e não refaça contas com outros números.\n' +
     '- Itens marcados [CONFERIR] nos trechos não foram conferidos na fonte: avise quando usar.\n' +
-    '- Quando indicar onde conferir, use SÓ sites oficiais: planalto.gov.br, in.gov.br (Diário Oficial da União), gov.br (Compras, CAIXA/SINAPI, DNIT/SICRO, IBGE), tcu.gov.br, camara.leg.br, senado.leg.br, tcerj.tc.br, rj.gov.br (EMOP), rio.rj.gov.br (SCO), riodasostras.rj.gov.br, pncp.gov.br. Nunca indique blog, fórum ou site comercial como fonte de lei.';
+    '- Quando indicar onde conferir, use SÓ sites oficiais: planalto.gov.br, in.gov.br (Diário Oficial da União), gov.br (Compras, CAIXA/SINAPI, DNIT/SICRO, IBGE), abnt.org.br (normas), tcu.gov.br, camara.leg.br, senado.leg.br, site do Tribunal de Contas do estado, site do banco de preços usado, diário oficial do órgão do usuário, pncp.gov.br. Nunca indique blog, fórum ou site comercial como fonte de lei.\n' +
+    '- Não cite município, prefeitura ou decreto municipal específico, a não ser que o usuário o mencione. Se o ponto depende de regra local, diga que é preciso conferir no regulamento do órgão dele.';
   function pacoteRAG(q, curto) {
     var tr = buscar(q, curto ? 3 : 5), fr = ferParaPergunta(q), ctx = contexto();
     var u = '';
@@ -130,7 +225,7 @@
   }
   /* RAG-02: filtro sem IA — toda lei, decreto, súmula, acórdão e artigo citado tem de estar na base;
      link só de site oficial */
-  var OFICIAIS = /(^|\.)(gov\.br|leg\.br|jus\.br|mp\.br|tc\.br|tcu\.gov\.br)$/i;
+  var OFICIAIS = /(^|\.)(gov\.br|leg\.br|jus\.br|mp\.br|tc\.br|tcu\.gov\.br|abnt\.org\.br)$/i;
   var CIT_IDX = null;
   function citIndice() {
     if (CIT_IDX && CIT_IDX.B === (IDX && IDX.B)) return CIT_IDX;
@@ -167,7 +262,7 @@
       l = l.filter(function (x) { return x !== r.quem; });
       if (!l.length) return null;
       esp.innerHTML = fmt(r.t) + '<div class="tca-aviso">Conferindo com outra IA (' + esc(NOMES[l[0]]) + ')…</div>';
-      var pedido = 'Você é o REVISOR (engenheiro de custos e advogado de licitações). Outra IA respondeu à PERGUNTA usando só os TRECHOS e RESULTADOS abaixo. ' +
+      var pedido = 'Você é o REVISOR (' + (/^orcamento/.test(PROG) ? 'engenheiro de custos e advogado de licitações' : EU[2]) + '). Outra IA respondeu à PERGUNTA usando só os TRECHOS e RESULTADOS abaixo. ' +
         'Confira cada afirmação, número, lei e artigo contra os TRECHOS e RESULTADOS. Corrija o que estiver errado e retire o que não tiver apoio neles. ' +
         'Devolva SÓ a RESPOSTA FINAL completa e corrigida (mesmo formato, com as citações [n]), sem comentar a revisão. Se estiver tudo certo, devolva a resposta igual.\n\n' +
         P.user.replace(/\nResponda em português do Brasil\.$/, '') + '\n\nRESPOSTA A REVISAR:\n' + r.t.slice(0, 5000);
@@ -187,7 +282,7 @@
   function carregaEspec() {
     if (window.TC_ESPEC) return Promise.resolve(window.TC_ESPEC);
     return new Promise(function (ok) {
-      var sc = document.createElement('script'); sc.src = '/assistente-especialistas.js?v=1';
+      var sc = document.createElement('script'); sc.src = '/assistente-especialistas.js?v=' + VB;
       sc.onload = function () { ok(window.TC_ESPEC || {}); }; sc.onerror = function () { ok({}); };
       document.head.appendChild(sc);
     });
@@ -470,15 +565,16 @@
       if (P0 && (P0.tr.length || P0.fr.length)) {
         esp.innerHTML = '<div class="tca-aviso">Nenhuma IA respondeu agora (' + esc(erroTxt(e)) + '). Veja o que a base e o programa dizem:</div>' + fmt(respostaSemIA(q, P0)) + fontesHtml(P0.tr);
       } else esp.innerHTML = '⚠ ' + esc(erroTxt(e));
-    }).then(function () { ocupado = false; lista.scrollTop = lista.scrollHeight; });
+    }).then(function () { ocupado = false; lista.scrollTop = esp.offsetTop - lista.offsetTop - 8; /* começo da resposta */ });
   }
   /* atalhos: ferramentas que o programa calcula sem IA */
   function atalhos() {
     var b = pan && pan.querySelector('.tca-at'); if (!b) return;
     var fs = ferramentas().filter(function (f) { return f.botao; });
-    b.style.display = fs.length ? '' : 'none';
-    b.innerHTML = fs.map(function (f, i) { return '<button type="button" data-i="' + i + '" title="' + esc(f.dica || '') + '">' + esc(f.botao) + '</button>'; }).join('');
+    b.style.display = fs.length || BASE ? '' : 'none';
+    b.innerHTML = fs.map(function (f, i) { return '<button type="button" data-i="' + i + '" title="' + esc(f.dica || '') + '">' + esc(f.botao) + '</button>'; }).join('') + (BASE ? '<button type="button" data-calc="1" title="Fórmulas de engenharia com a conta feita pelo programa, sem IA">🧮 Calculadora</button>' : '');
     b.onclick = function (e) {
+      if (e.target.closest('button[data-calc]')) { calculadora(); return; }
       var x = e.target.closest('button[data-i]'); if (!x) return;
       var f = fs[+x.dataset.i]; bolha('eu', f.botao);
       var d = bolha('ia', '**' + f.nome + '** (calculado pelo programa)\n' + rodaFer(f));
@@ -488,6 +584,43 @@
       }
       lista.scrollTop = lista.scrollHeight;
     };
+  }
+  function carregaCalc() {
+    if (window.TCCalc) return Promise.resolve(window.TCCalc);
+    return new Promise(function (ok, no) {
+      var sc = document.createElement('script'); sc.src = '/assistente-calculos.js?v=' + VB;
+      sc.onload = function () { window.TCCalc ? ok(window.TCCalc) : no(new Error('calculadora')); };
+      sc.onerror = function () { no(new Error('Não consegui abrir a calculadora (sem internet?).')); }; document.head.appendChild(sc);
+    });
+  }
+  function calculadora() {
+    carregaCalc().then(function (K) {
+      var meus = K.lista.filter(function (c) { return c.g.indexOf(PROG) >= 0; }), outros = K.lista.filter(function (c) { return c.g.indexOf(PROG) < 0; });
+      function ops(l) { return l.map(function (c) { return '<option value="' + c.id + '">' + esc(c.n) + '</option>'; }).join(''); }
+      var d = bolha('ia', ''); d.className += ' tca-calc';
+      d.innerHTML = '<b>🧮 Calculadora</b><br><select aria-label="Escolha o cálculo">' + (meus.length ? '<optgroup label="Deste programa">' + ops(meus) + '</optgroup><optgroup label="Outros cálculos">' + ops(outros) + '</optgroup>' : ops(outros)) + '</select><div class="cp"></div><button type="button" class="ok">Calcular</button><div class="rs" aria-live="polite"></div>';
+      var sel = d.querySelector('select'), cp = d.querySelector('.cp'), rs = d.querySelector('.rs');
+      function atual() { return K.lista.filter(function (c) { return c.id === sel.value; })[0]; }
+      function campos() {
+        var c = atual(); rs.innerHTML = '';
+        cp.innerHTML = '<i>' + esc(c.fx) + '</i>' + c.c.map(function (k) { return '<label>' + esc(k[1]) + '<input data-k="' + k[0] + '" inputmode="' + ((c.neg || []).length ? 'text' : 'decimal') + '" autocomplete="off" value="' + String(k[2]).replace('.', ',') + '"></label>'; }).join('') + '<small>Os valores acima são só um exemplo: troque pelos seus.</small>';
+        lista.scrollTop = lista.scrollHeight;
+      }
+      function conta() {
+        var v = {}; [].forEach.call(cp.querySelectorAll('input'), function (i) { v[i.dataset.k] = i.value; });
+        try {
+          var r = K.rodar(sel.value, v); ultCalc = K.texto(r);
+          rs.innerHTML = r.r.map(function (x) { return '<div><span>' + esc(x[0]) + '</span> <b>' + K.fmt(x[1], r.calc.casas) + ' ' + esc(x[2]) + '</b></div>'; }).join('') + (r.calc.o ? '<small>⚠ ' + esc(r.calc.o) + '</small>' : '') + '<button type="button" class="ex">💬 Explicar esta conta</button>';
+          rs.querySelector('.ex').onclick = function () { enviar('Explique a última conta da Calculadora (' + r.calc.n + '): o que significa o resultado, se está em ordem de grandeza razoável e o que verificar depois.'); };
+        } catch (e) { ultCalc = ''; rs.innerHTML = '<div class="er">⚠ ' + esc((e && e.message) || e) + '</div>'; }
+        lista.scrollTop = lista.scrollHeight;
+      }
+      var PRIM = { manutencao: 'massa_asfaltica', ocorrencias: 'massa_asfaltica', visitas: 'massa_asfaltica', pavimento: 'dner', intertravado: 'numero_n', drenagem: 'racional', drenagem2: 'racional', esgoto: 'lamina_circular',
+        googleearth: 'gms', 'leitor-ocr': 'gms', orcamento: 'bdi', orcamento2: 'bdi', residencial: 'escada', concreto: 'flexao_ca' };
+      if (PRIM[PROG]) sel.value = PRIM[PROG];
+      sel.onchange = campos; d.querySelector('.ok').onclick = conta; campos();
+      cp.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); conta(); } };
+    }).catch(function (e) { bolha('ia', '⚠ ' + erroTxt(e)); });
   }
   function barraIAs() {
     var b = pan.querySelector('.tca-ias'); if (!b) return;
@@ -529,26 +662,53 @@
       '.tca-fon{margin-top:6px;font-size:12px}.tca-fon summary{cursor:pointer;color:#445}.tca-fon div{margin:6px 0;padding:6px;background:#fff;border:1px solid #e4e7ec;border-radius:6px}.tca-aviso{font-size:12px;color:#8a4b00;margin-bottom:6px}' +
       '.tca-cit{margin-top:6px;font-size:12px}.tca-cit .ok{color:#166534}.tca-cit .nao{color:#9a3412;font-weight:600}' +
       '#tca.tca-larga{width:min(520px,calc(100vw - 32px));height:min(640px,78vh)}' +
+      '.tca-calc{max-width:100%}.tca-calc select{width:100%;margin:6px 0;padding:6px;font:inherit;border:1px solid #bbc;border-radius:6px;background:#fff;color:#1a2130}.tca-calc i{display:block;font-size:12px;color:#445;margin:2px 0 6px}' +
+      '.tca-calc label{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;margin:3px 0}.tca-calc input{width:110px;padding:4px 6px;font:inherit;text-align:right;border:1px solid #bbc;border-radius:6px;background:#fff;color:#1a2130}' +
+      '#tca .tca-calc small{padding:4px 0;font-size:11px}.tca-calc button{margin-top:6px;background:#1a2a44;color:#fff;border:0;border-radius:6px;padding:6px 12px;font:600 13px system-ui,sans-serif;cursor:pointer}.tca-calc .ex{background:#fff;color:#1a2a44;border:1px solid #1a2a44}' +
+      '.tca-calc .rs div{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid #dde;padding:3px 0}.tca-calc .rs div.er{color:#9a3412;font-weight:600}' +
+      '#tca button:focus-visible,#tca-bt:focus-visible,#tca select:focus-visible,#tca input:focus-visible{outline:2px solid #2563eb;outline-offset:2px}' +
+      (LADO === 'esq' ? '#tca-bt,#tca{right:auto;left:16px}' : '') + (SOBE ? '#tca-bt{bottom:' + (16 + SOBE) + 'px}#tca{bottom:' + (66 + SOBE) + 'px;max-height:calc(100vh - ' + (80 + SOBE) + 'px)}' : '') +
+      '@media (max-width:700px){#tca-bt{padding:10px 13px;font-size:13px}#tca-bt .lg{display:none}}' +
       '@media print{#tca-bt,#tca{display:none!important}}';
     document.head.appendChild(css);
-    var bt = document.createElement('button'); bt.id = 'tca-bt'; bt.type = 'button'; bt.textContent = '💬 ' + (TITULO || 'Pergunte ao engenheiro');
+    var bt = document.createElement('button'); bt.id = 'tca-bt'; bt.type = 'button'; bt.setAttribute('aria-label', TITULO || 'Pergunte ao engenheiro');
+    bt.innerHTML = '💬 <span class="lg">' + esc(TITULO || 'Pergunte ao engenheiro') + '</span><span class="cu"></span>';
     pan = document.createElement('div'); pan.id = 'tca'; if (BASE) pan.className = 'tca-larga';
     pan.innerHTML = '<header><b>' + esc(TITULO || 'Assistente de engenharia') + '</b><button type="button" aria-label="Fechar">✕</button></header><div class="tca-ias"></div><div class="tca-at" style="display:none"></div><div class="tca-l"></div>' +
       '<small>' + 'Apoio técnico com IAs gratuitas que se ajudam (se uma falha ou está ocupada, outra responde; “Segunda opinião” pede a outra para conferir).' + ' Não envie dados pessoais. Confira os resultados: a decisão e a ART são do engenheiro responsável.</small>' +
-      '<form><textarea placeholder="Ex.: por que este trecho deu Ø 600?"></textarea><button>Enviar</button></form>';
+      '<form><textarea placeholder="' + esc(EU[3] || 'Escreva sua pergunta') + '"></textarea><button>Enviar</button></form>';
     document.body.appendChild(bt); document.body.appendChild(pan);
     lista = pan.querySelector('.tca-l'); txt = pan.querySelector('textarea');
-    bolha('ia', window.TC_ASSIST_OLA || 'Olá! Sou o assistente de engenharia deste programa. Pergunte sobre os cálculos, critérios e normas.');
+    bolha('ia', window.TC_ASSIST_OLA || ('Olá! Sou o ' + (TITULO || 'assistente').replace(/^A/, 'a').replace(/^E/, 'e') + '. Ajudo a usar este programa, a conferir resultados e com fórmulas de engenharia: qual usar e como aplicar. A 🧮 Calculadora faz a conta sem IA.'));
     if (window.TC_ASSIST_EXEMPLO) txt.placeholder = window.TC_ASSIST_EXEMPLO;
     atalhos(); carregaBase();
     window.TCAssist = { abrir: function () { pan.classList.add('on'); txt.focus(); nanoPronto().then(barraIAs); atalhos(); }, perguntar: function (q) { pan.classList.add('on'); enviar(q); },
-      buscar: function (q, k) { return carregaBase().then(function () { return buscar(q, k); }); }, pacote: function (q) { return carregaBase().then(function () { return pacoteRAG(q, false); }); } };
+      buscar: function (q, k) { return carregaBase().then(function () { return buscar(q, k); }); }, ferramenta: function (id, q) { var f = ferramentas().filter(function (x) { return x.id === id; })[0]; return f ? rodaFer(f, q) : ''; }, pacote: function (q) { return carregaBase().then(function () { return pacoteRAG(q, false); }); } };
     bt.onclick = function () {
       pan.classList.toggle('on');
       if (pan.classList.contains('on')) { txt.focus(); nanoPronto().then(barraIAs); }
     };
     pan.querySelector('.tca-ias').onclick = function (e) { var b = e.target.closest('button[data-a]'); if (b) acaoIA(b.dataset.a); };
     barraIAs();
+    /* não cobrir botões fixos do programa (barra Anterior/Próximo, Foto rápida…): sobe o botão até achar lugar livre */
+    var base0 = 16 + SOBE;
+    function desviar() {
+      if (!visivel(bt)) return;
+      var alvo = base0, larg = innerWidth, dir = LADO === 'esq' ? 16 : larg - 16 - bt.offsetWidth;
+      var fixos = [].filter.call(document.querySelectorAll('button,a,[role=button]'), function (e) {
+        if (e === bt || pan.contains(e) || !visivel(e)) return false;
+        var r = e.getBoundingClientRect(); if (r.bottom < innerHeight - 230 || r.right < dir - 4 || r.left > dir + bt.offsetWidth + 4 || r.top > innerHeight) return false;
+        for (var f = e; f && f !== document.body; f = f.parentElement) if (getComputedStyle(f).position === 'fixed') return !f.matches('.modal,[role=dialog],#modal') && f.getBoundingClientRect().height < innerHeight * 0.4;
+        return false;
+      }).map(function (e) { return e.getBoundingClientRect(); });
+      for (var i = 0; i < 5; i++) {
+        var topo = innerHeight - alvo - bt.offsetHeight, bat = fixos.filter(function (r) { return r.top < topo + bt.offsetHeight + 4 && r.bottom > topo - 4; })[0];
+        if (!bat) break; alvo = Math.ceil(innerHeight - bat.top + 10);
+      }
+      if (alvo > innerHeight * 0.45) alvo = base0;
+      bt.style.bottom = alvo + 'px'; pan.style.bottom = (alvo + bt.offsetHeight + 8) + 'px'; pan.style.maxHeight = (innerHeight - alvo - bt.offsetHeight - 20) + 'px';
+    }
+    desviar(); setInterval(desviar, 2500); window.addEventListener('resize', desviar);
     pan.querySelector('header button').onclick = function () { pan.classList.remove('on'); };
     pan.querySelector('form').onsubmit = function (e) { e.preventDefault(); enviar(); };
     txt.onkeydown = function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviar(); } };
@@ -563,5 +723,12 @@
   var iniciado = false;
   function iniciar1() { if (iniciado) return; iniciado = true; iniciar(); }
   if (window.TC_ACESSO === 'liberado') iniciar1(); else document.addEventListener('tc-acesso-liberado', iniciar1, { once: true });
-  if (EVT) { if (EVT === 'tc-orc-pronto' && window.__tcNuvem) iniciar1(); else document.addEventListener(EVT, iniciar1, { once: true }); }
+  if (EVT === 'tela') {
+    var TELAS = '#login,#splash,#authOverlay,#porta,#tc-trava,#amb,#aviso-inicial,#ambiente';
+    (function ver(ok) {
+      if (iniciado) return;
+      var c = document.documentElement.classList, livre = document.readyState === 'complete' && !c.contains('tc-veu') && !c.contains('tc-trava') && ![].some.call(document.querySelectorAll(TELAS), visivel);
+      ok = livre ? ok + 1 : 0; if (ok >= 2) iniciar1(); else setTimeout(function () { ver(ok); }, 600);
+    })(0);
+  } else if (EVT) { if (EVT === 'tc-orc-pronto' && window.__tcNuvem) iniciar1(); else document.addEventListener(EVT, iniciar1, { once: true }); }
 })();

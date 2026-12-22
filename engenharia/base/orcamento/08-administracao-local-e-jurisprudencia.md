@@ -78,5 +78,5 @@ Use quando a lei não for clara. Cite sempre o número e confira o texto no site
 Palavras: jurisprudencia, sumula, acordao, tcu, defender, recurso, impugnacao, 258, 259, 262, 253, 254, 2622, 1125, 2494, inexequivel, aceitabilidade, preco unitario
 
 ## Como o advogado usa a jurisprudência na resposta
-1. Primeiro a lei (Lei 14.133 e o Decreto municipal 3.884/2024 em Rio das Ostras). 2. Depois a súmula ou o acórdão do TCU que interpreta o ponto. 3. Depois o critério técnico do banco de preços (EMOP, SINAPI, SCO). 4. Diga se o entendimento é consolidado (súmula) ou de um caso (acórdão). 5. Nunca invente número de acórdão: se não estiver nesta base, diga "não está na base, confira no site do TCU". O TCE-RJ também julga obras municipais do RJ; decisão dele que contrarie o TCU deve ser conferida no site do TCE-RJ. [PROGRAMA]
-Palavras: como citar, advogado, juridico, fundamentar, parecer, sumula consolidada, acordao caso, tce-rj
+1. Primeiro a lei (Lei 14.133 e o regulamento do seu órgão). 2. Depois a súmula ou o acórdão do TCU que interpreta o ponto. 3. Depois o critério técnico do banco de preços (EMOP, SINAPI, SCO). 4. Diga se o entendimento é consolidado (súmula) ou de um caso (acórdão). 5. Nunca invente número de acórdão: se não estiver nesta base, diga "não está na base, confira no site do TCU". O Tribunal de Contas do estado também julga obras municipais: confira no site do tribunal. [PROGRAMA]
+Palavras: como citar, advogado, juridico, fundamentar, parecer, sumula consolidada, acordao caso, tribunal de contas do estado

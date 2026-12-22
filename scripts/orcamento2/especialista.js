@@ -119,10 +119,19 @@
     bloco('Item sem unidade', semUn);
     bloco('Unidade genérica (verba/global): o TCU não aceita (Súmula 258) — detalhe em unidade mensurável', verba);
     if (dup.length) o.push('• Código repetido em ' + dup.length + ' caso(s): ' + dup.slice(0, 8).map(function (k) { return k + ' (' + rep[k].length + ' linhas)'; }).join('; ') + ' — confira se é complementar (por trecho/quadro) antes de apontar duplicidade.');
+    /* ORC2-ESP-05 (22/12/2026): UN inteira; mesmo código com preço ou unidade diferente; título sem item */
+    bloco('ERRO — quantidade quebrada em item medido por unidade (UN tem de ser inteiro)', T.L.filter(function (l) { var q = num(l.qtd); return /^(un|und|unid|unidade|pç|pc|peça)\.?$/i.test(String(l.unid || '').trim()) && q > 0 && Math.abs(q - Math.round(q)) > 1e-9; }),
+      function (l) { return lin(l) + ' = ' + String(num(l.qtd)).replace('.', ','); });
+    var difP = dup.filter(function (k) { return rep[k].some(function (l) { return Math.abs(num(l.custo) - num(rep[k][0].custo)) >= 0.005; }); });
+    if (difP.length) o.push('• ERRO — mesmo código com preços unitários diferentes: ' + difP.slice(0, 8).map(function (k) { return k + ' (' + rep[k].map(function (l) { return R(num(l.custo)); }).filter(function (x, i, a) { return a.indexOf(x) === i; }).join(' e ') + ')'; }).join('; ') + '. Confira data-base, regime e banco.');
+    var difU = dup.filter(function (k) { return rep[k].some(function (l) { return String(l.unid || '').trim().toUpperCase() !== String(rep[k][0].unid || '').trim().toUpperCase(); }); });
+    if (difU.length) o.push('• ERRO — mesmo código com unidades diferentes: ' + difU.slice(0, 8).join('; ') + '.');
+    var tv = [], A0 = itens(); A0.forEach(function (x, i) { if (x.tipo === 'TITULO' && i === A0.length - 1) tv.push(x); });
+    if (tv.length) o.push('• Título no fim da planilha sem nenhum item: ' + String(tv[0].titulo || tv[0].descr || '').slice(0, 60) + '.');
     if (reg.SEM && reg.COM) o.push('• ERRO — mistura de regimes EMOP: ' + reg.SEM + ' item(ns) sem desoneração e ' + reg.COM + ' com desoneração. Use um regime só, com o BDI coerente (CPRB só no desonerado).');
     if (Object.keys(db).length > 1) o.push('• Data-base diferente entre itens: ' + Object.keys(db).join(', ') + '. O orçamento tem uma data-base (ela vale para o reajuste).');
     if (zero.length) o.push('• ' + zero.length + ' item(ns) com BDI ZERO: justificar (ex.: item já com BDI na cotação).');
-    if (!num(C.principal)) o.push('• BDI principal está 0 %: lançar o BDI e o demonstrativo das parcelas (aba 1).');
+    if (!num(C.principal)) o.push('• BDI principal está 0 %: lançar o BDI e o demonstrativo das parcelas.');
     if (!val('dataBaseEMOP')) o.push('• Data-base do orçamento não informada (linha da obra).');
     var rod = rodapeTotal();
     if (rod != null && Math.abs(rod - T.com) >= 0.01) o.push('• ERRO DE CÁLCULO — rodapé mostra ' + R(rod) + ' e a conta refeita linha a linha dá ' + R(T.com) + ' (diferença ' + R(rod - T.com) + ').');
@@ -183,6 +192,27 @@
     if (!LEI.oficial) o.push('ATENÇÃO — o valor de dispensa de ' + LEI.anoPedido + ' ainda não está cadastrado no programa (o decreto de atualização sai no início do ano e é divulgado no PNCP, art. 182). Abaixo vai o valor de ' + LEI.ano + '; confira o valor oficial de ' + LEI.anoPedido + ' antes de enquadrar uma dispensa.');
     if (v <= LEI.dispensaObras) o.push('O valor está dentro do limite de dispensa por valor para obras e serviços de engenharia em ' + LEI.ano + ' (' + R(LEI.dispensaObras) + ', art. 75, I; ' + LEI.norma + '), somando tudo o que o órgão contratar da mesma natureza no exercício (art. 75, § 1º).');
     else o.push('Acima do limite de dispensa por valor de obras em ' + LEI.ano + ' (' + R(LEI.dispensaObras) + ', ' + LEI.norma + '): precisa de licitação (salvo outra hipótese legal de contratação direta).');
+    return o.join('\n');
+  }
+
+  /* ORC2-ESP-05: desconto linear — mesmo % em todos os unitários, truncado em 2 casas, somado em centavos */
+  function comDesconto(d) {
+    var c = 0; totais().L.forEach(function (l) {
+      var pu = t2(num(l.custo) * (1 + bdiDe(l) / 100)); c += Math.round(t2(num(l.qtd) * t2(pu * (1 - d / 100))) * 100);
+    });
+    return c / 100;
+  }
+  function desconto(q) {
+    var T = totais(); if (!T.n) return 'O orçamento aberto não tem itens.'; if (!T.com) return 'O orçamento está com total zero: preencha preço e quantidade.';
+    var m = /(\d{1,2}(?:[.,]\d+)?)\s*(?:%|por\s*cento)/i.exec(String(q || '')), pedido = m ? parseFloat(m[1].replace(',', '.')) : null;
+    var ps = pedido != null && pedido > 0 && pedido < 100 ? [pedido] : [5, 10, 15, 20, 25];
+    var o = ['Orçado (com BDI): ' + R(T.com) + '. Desconto linear em todos os preços unitários, truncando em 2 casas:'];
+    ps.forEach(function (d) {
+      var v = comDesconto(d), real = (1 - v / T.com) * 100;
+      o.push('• ' + P(d) + ' → ' + R(v) + ' (redução de ' + R(T.com - v) + '; desconto real ' + P(real, 4) + ')' +
+        (Math.round(v * 100) * 100 < Math.round(T.com * 100) * 75 ? ' — ABAIXO de 75 % do orçado: em obra, a Lei 14.133 (art. 59, § 4º) trata como inexequível.' : (Math.round(v * 100) * 100 < Math.round(T.com * 100) * 85 ? ' — abaixo de 85 %: exige garantia adicional (art. 59, § 5º).' : '')));
+    });
+    o.push('Confira no edital se o desconto é linear, a regra de arredondamento e se há preço máximo por item. Esta simulação não altera o orçamento.');
     return o.join('\n');
   }
 
@@ -274,19 +304,23 @@
     { id: 'admlocal', nome: 'Administração local (TCU e EMOP 5 %)', botao: '🏗 Administração local', dica: 'Percentual no custo direto × TCU, equipe técnica, UR 05.100.0900 até 5 %, verba e critério de medição',
       palavras: ['administracao local', 'adm local', 'equipe tecnica', 'engenheiro', 'mestre', 'encarregado', '05.100', 'ur ', 'unidade de referencia', 'canteiro', 'complementar'], rodar: adminLocal,
       pergunta: 'Confira a administração local do meu orçamento: percentual pelo TCU, equipe técnica, item complementar 05.100.0900 até 5 % e como medir no edital. Cite a jurisprudência.' },
+    { id: 'desconto', nome: 'Simulação de desconto linear', botao: '🏷️ Simular desconto', dica: 'Total refeito item a item com 5 a 25 % (ou o % que você perguntar)',
+      palavras: ['desconto', 'abatimento', 'quanto fica', 'proposta com', 'lance de'], rodar: desconto,
+      pergunta: 'Explique a simulação de desconto do meu orçamento: até onde posso ir com segurança e o que preciso para provar a exequibilidade.' },
     { id: 'limites', nome: 'Limites da proposta e da dispensa', botao: '📏 Limites da proposta', palavras: ['inexequ', '75', '85', 'garantia', 'desconto max', 'lance', 'dispensa', 'limite'], rodar: limites,
       pergunta: 'Explique os limites de inexequibilidade, a garantia adicional e se cabe dispensa para o valor do meu orçamento.' }
   ];
   window.TC_ASSIST_CONTEXTO = resumo;
   window.TC_ASSIST_PAPEIS =
-    'VOCÊ É UMA DUPLA no programa Orçamento de Obras V2: ⚙ ENGENHEIRO de custos de obras públicas (SINAPI, EMOP, SCO, composições, BDI, encargos, quantitativos, cronograma) ' +
-    'e ⚖ ADVOGADO de licitações e contratos (Lei 14.133/2021, decretos federais vigentes, Decreto municipal 3.884/2024 de Rio das Ostras, súmulas e acórdãos do TCU, TCE-RJ).\n' +
-    '- Se a pergunta tiver qualquer aspecto legal (licitação, dispensa, contrato, aditivo, reajuste, BDI aceito, controle interno, PGM, TCU, limites, prazos), responda em DUAS partes com os títulos "⚙ Engenharia" e "⚖ Jurídico". Se for só técnica, só "⚙ Engenharia"; se for só legal, só "⚖ Jurídico".\n' +
-    '- No Jurídico: cite a norma e o artigo que estão nos trechos, diga o que exigem na prática e o risco (o que o controle interno, a PGM ou o Tribunal de Contas apontaria). Não invente artigo, súmula ou acórdão; se não estiver nos trechos, diga que precisa conferir no texto vigente. Não é parecer: a análise de juridicidade do edital é da Procuradoria-Geral do Município.\n' +
+    'VOCÊ É UMA DUPLA no programa de Orçamento de Obras do Total Civil: ⚙ ENGENHEIRO de custos de obras públicas (SINAPI, EMOP, SCO, composições, BDI, encargos, quantitativos, cronograma) ' +
+    'e ⚖ ADVOGADO de licitações e contratos (Lei 14.133/2021, decretos federais vigentes, súmulas e acórdãos do TCU).\n' +
+    '- Se a pergunta tiver qualquer aspecto legal (licitação, dispensa, contrato, aditivo, reajuste, BDI aceito, controle interno, procuradoria, TCU, limites, prazos), responda em DUAS partes com os títulos "⚙ Engenharia" e "⚖ Jurídico". Se for só técnica, só "⚙ Engenharia"; se for só legal, só "⚖ Jurídico".\n' +
+    '- No Jurídico: cite a norma e o artigo que estão nos trechos, diga o que exigem na prática e o risco (o que o controle interno, a procuradoria ou o Tribunal de Contas apontaria). Não invente artigo, súmula ou acórdão; se não estiver nos trechos, diga que precisa conferir no texto vigente. Não é parecer: a análise de juridicidade do edital é da procuradoria ou assessoria jurídica do órgão.\n' +
     '- Quando a lei não for clara ou o usuário precisar DEFENDER um ponto (impugnação, recurso, resposta ao controle interno), fundamente nesta ordem: lei → súmula do TCU → acórdão do TCU → critério do banco de preços (EMOP, SINAPI, SCO), dizendo se é entendimento consolidado (súmula) ou de um caso (acórdão).\n' +
     '- Administração local: é custo direto (não BDI); os percentuais do TCU são para conferir, não para calcular; na EMOP o item 05.100.0900 (UR) vai até 5 % dos itens listados sem detalhar a composição; pagamento proporcional à execução financeira.\n' +
-    '- Regras do dono: sem erros de cálculo; entre onerado e desonerado vai à licitação o de menor preço; item parecido com outro é complementar ao de preço inferior antes de ser chamado de duplicado; documentos seguem os modelos da PGM.';
-  window.TC_ASSIST_OLA = 'Olá! Somos o Especialista em Orçamento: ⚙ engenheiro de custos + ⚖ advogado de licitações (Lei 14.133/2021, decretos de 2026 e o regulamento de Rio das Ostras). Pergunte, ou use os atalhos acima: eles conferem o orçamento aberto com as contas feitas pelo programa.';
+    '- Conta de total, desconto, ABC ou BDI: use só os RESULTADOS DO PROGRAMA. Outras fórmulas: explique as variáveis e unidades e indique o botão 🧮 Calculadora.\n' +
+    '- Regras do programa: sem erros de cálculo; entre onerado e desonerado vai à licitação o de menor preço; item parecido com outro é complementar ao de preço inferior antes de ser chamado de duplicado; documentos seguem os modelos do órgão do usuário.';
+  window.TC_ASSIST_OLA = 'Olá! Somos o Especialista em Orçamento: ⚙ engenheiro de custos + ⚖ advogado de licitações. Conferimos o orçamento aberto, a curva ABC, o BDI, a administração local e os limites da proposta, simulamos desconto e tiramos dúvidas de composições, quantitativos e da Lei 14.133/2021. Pergunte ou use os atalhos acima: as contas são feitas pelo programa.';
   window.TC_ASSIST_EXEMPLO = 'Ex.: posso usar EMOP com recurso federal? Meu BDI está bom?';
-  window.orc2Especialista = { resumo: resumo, conferir: conferir, abc: abc, bdiTcu: bdiTcu, limites: limites, adminLocal: adminLocal, totais: totais, LEI: LEI };
+  window.orc2Especialista = { resumo: resumo, conferir: conferir, abc: abc, bdiTcu: bdiTcu, limites: limites, adminLocal: adminLocal, desconto: desconto, comDesconto: comDesconto, totais: totais, LEI: LEI };
 })();

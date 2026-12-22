@@ -119,7 +119,7 @@ Quando estudar um item 📘 com a fonte, troque para ✅ e escreva a fonte ao la
 - 📘 Erosão e transporte de sedimentos · 📘 Hidrologia de bacias urbanas e impermeabilização
 ### Doutorado (fronteira)
 - 📘 Mudança do clima e não estacionariedade das chuvas intensas · 📘 Modelagem 2D de inundação urbana (dual drainage)
-- 📘 Otimização de redes de drenagem e controle em tempo real · 🟡 Efeito da maré em deságues costeiros (relevante em Rio das Ostras)
+- 📘 Otimização de redes de drenagem e controle em tempo real · 🟡 Efeito da maré em deságues costeiros
 ### Assuntos relacionados (pergunte ao especialista)
 - Cotas e bacias → eng-geo-topografia · Caimento e sarjeta → eng-intertravado, eng-solos-flexivel · Interferência com esgoto → eng-sanitarista · Galeria e PV estruturais → eng-calculista · Custos → eng-orcamento
 ### Livros de referência para estudar (pedir exemplar ao dono)

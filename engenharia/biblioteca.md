@@ -14,4 +14,4 @@ Lidos em 25/11/2026 (capítulos de cálculo): IPR-719, IPR-715, IPR-724, TCU 201
 - IBGE-PPP: https://biblioteca.ibge.gov.br/visualizacao/livros/liv101677.pdf
 
 ## Faltam (exemplar do dono)
-NBR 6118, 6122, 9649, 12208, 14486, 13133, 8890, 9781, 15953; IP-06/2004 em PDF; IPR-720 e IPR-723; equação IDF de Rio das Ostras; boletins EMOP/SCO.
+NBR 6118, 6122, 9649, 12208, 14486, 13133, 8890, 9781, 15953; IP-06/2004 em PDF; IPR-720 e IPR-723; equação IDF da cidade do projeto; boletins EMOP/SCO.

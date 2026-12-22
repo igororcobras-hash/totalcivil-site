@@ -21,5 +21,5 @@ Etapas = títulos da planilha; percentuais por mês somam 100 % em cada etapa; t
 Palavras: cronograma, fisico financeiro, curva s, desembolso, prazo, etapas, 100 por cento
 
 ## Medição
-Paga o que foi executado e medido pela fiscalização, com memória de cálculo (comprimento, largura, espessura, área, volume) e conferência do fiscal; na empreitada por preço unitário, a quantidade real manda. Medir quantidade a maior é superfaturamento (Lei 14.133, art. 6º, LVII). Em Rio das Ostras o pagamento exige medição, nota fiscal, certidões e parecer conclusivo do fiscal (Dec. 3.884/2024, art. 205).
+Paga o que foi executado e medido pela fiscalização, com memória de cálculo (comprimento, largura, espessura, área, volume) e conferência do fiscal; na empreitada por preço unitário, a quantidade real manda. Medir quantidade a maior é superfaturamento (Lei 14.133, art. 6º, LVII). O pagamento costuma exigir medição aprovada pela fiscalização, nota fiscal e certidões: confira no contrato.
 Palavras: medicao, boletim de medicao, fiscal, pagamento, memoria de medicao, quantidade executada

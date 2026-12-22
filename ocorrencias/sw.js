@@ -21,7 +21,8 @@ const LOCAIS = [
   '/ocorrencias/lib/tesseract/tesseract.min.js', '/ocorrencias/lib/tesseract/worker.min.js',
   '/ocorrencias/lib/tesseract/tesseract-core-simd-lstm.wasm.js', '/ocorrencias/lib/tesseract/tesseract-core-lstm.wasm.js',
   '/ocorrencias/lib/tesseract/por.traineddata.gz',
-  '/firebase-config.js', '/assistente-abas.js', '/estado-pagina.js'
+  '/firebase-config.js', '/assistente-abas.js', '/estado-pagina.js',
+  '/assistente.js', '/assistente-calculos.js', '/assistente-especialistas.js', '/assistente-base/ocorrencias.js', '/assistente-base/formulas.js'
 ];
 const LEAF = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/';
 const FB = 'https://www.gstatic.com/firebasejs/12.19.0/';
@@ -139,7 +140,7 @@ self.addEventListener('fetch', ev => {
   }
   if(u.pathname.startsWith('/manutencao/fotos-campo/')){ ev.respondWith(guardadoPrimeiro(req, C_FOTOS, false)); return; }
   const p = u.pathname;
-  if(p.startsWith('/ocorrencias/') || p === '/firebase-config.js' || p === '/assistente-abas.js' || p === '/estado-pagina.js'){
+  if(p.startsWith('/ocorrencias/') || p === '/firebase-config.js' || p === '/assistente-abas.js' || p === '/estado-pagina.js' || p.startsWith('/assistente')){
     ev.respondWith(guardadoPrimeiro(req, C_APP, !p.startsWith('/ocorrencias/lib/')));
   }
 });

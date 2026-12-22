@@ -22,7 +22,17 @@ def trocar(s, de, para, n=1):
         sys.exit('ERRO: esperava %d ocorrência(s) de %r no orcamento/index.html e achei %d. Ajuste o build.py.' % (n, de, s.count(de)))
     return s.replace(de, para)
 
-s = ler(os.path.join(RAIZ, 'orcamento', 'index.html'))
+V1 = os.path.join(RAIZ, 'orcamento', 'index.html')
+s = ler(V1)
+# AGENTES-01: o Orçamento V1 usa o MESMO especialista.js; o bloco dele é refeito aqui e não entra no V2 (que cola o seu abaixo)
+INI, FIM = '<!-- ESP-V1:INICIO (gerado por scripts/orcamento2/build.py; editar especialista.js) -->\n', '<!-- ESP-V1:FIM -->\n'
+if INI in s:
+    s = s[:s.index(INI)] + s[s.index(FIM) + len(FIM):]
+marca1 = '<script src="/estado-pagina.js"'
+esp1 = (INI + '<script id="v1-esp">\n' + ler(os.path.join(AQUI, 'especialista.js')) + '\n</script>\n'
+        '<script src="/assistente.js" data-programa="orcamento" data-base="orcamento" data-titulo="Especialista em Orçamento" data-evento="tc-orc-pronto" defer></script>\n' + FIM)
+with open(V1, 'w', encoding='utf-8') as f:
+    f.write(trocar(s, marca1, esp1 + marca1))
 
 # nome do programa na aba do navegador
 s = trocar(s, '<title>Schueler Orçamento Analítico</title>', '<title>Orçamento de Obras V2 · Total Civil</title>')
