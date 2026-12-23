@@ -160,6 +160,68 @@ await caso('lê o mês em vários formatos', false, async () => {
   if(ruins.length) throw new Error(ruins.map(([v, e]) => v + ' -> ' + A.lerReferencia(v) + ' (esperado ' + e + ')').join('; '));
 });
 
+console.log('--- BANCOS-02: site bloqueado e pasta bancos-entrada');
+await caso('reconhece a página "Sua requisição foi negada" e o HTTP 403 como bloqueio', false, async () => {
+  const neg = Buffer.from('<html><head><title>Requisição Negada</title></head><body>Sua requisição foi negada.<br>Em caso de necessidade de contato, informe o support ID: 1</body></html>');
+  if(!A.paginaNegada(neg)) throw new Error('página negada não reconhecida');
+  if(A.paginaNegada(Buffer.from('<a href="x/ARQUIVOS-COM-CATALOGO-DAS-COMPOSICOES-O-EXCEL.zip">'))) throw new Error('página normal tomada por negada');
+  if(!A.ehBloqueio('não consegui baixar X (tentativa 4 de 4): HTTP 403 em X') || !A.ehBloqueio('... : ECONNRESET')) throw new Error('403/ECONNRESET não reconhecidos');
+  if(A.ehBloqueio('HTTP 500 em X')) throw new Error('500 tomado por bloqueio');
+});
+await caso('mês da SINAPI pelo nome do arquivo', false, async () => {
+  const t = [['SINAPI-2026-11-formato-xlsx.zip', '2026-11'], ['SINAPI_Referência_2026_11.xlsx', '2026-11'], ['SINAPI-2026-11-formato-xlsx (1).zip', '2026-11'], ['sinapi.zip', null]];
+  const ruins = t.filter(([n, e]) => A.refDoNome(n) !== e);
+  if(ruins.length) throw new Error(ruins.map(([n, e]) => n + ' -> ' + A.refDoNome(n)).join('; '));
+});
+await caso('mês do SCO pelo conteúdo', false, async () => { const r = A.refDoConteudoSco(arquivosSco()); if(r !== '2026-09') throw new Error(r); return r; });
+await caso('falta de mês (lembrete) conta a partir do mês atual', false, async () => {
+  const ind = { sinapi: [{ ref: '2026-10' }], sco: [{ ref: '2026-09' }] };
+  const f = A.mesesEsperados(ind, '2026-12').map(x => x.fonte + ' ' + x.ref).join(', ');
+  if(f !== 'sinapi 2026-11, sco 2026-10') throw new Error(f);
+  if(A.mesesEsperados({ sinapi: [{ ref: '2026-11' }], sco: [{ ref: '2026-10' }] }, '2026-12').length) throw new Error('acusou falta sem faltar');
+  return f;
+});
+await caso('pasta bancos-entrada: SINAPI .zip e os 2 ZIPs do SCO viram meses gravados', false, async () => {
+  const { createRequire } = await import('node:module');
+  const fflate = createRequire(import.meta.url)('fflate');
+  const { spawnSync } = await import('node:child_process');
+  const ent = path.join(tmp, 'entrada');
+  fs.mkdirSync(path.join(ent, 'sinapi'), { recursive: true }); fs.mkdirSync(path.join(ent, 'sco'), { recursive: true });
+  fs.writeFileSync(path.join(ent, 'README.md'), 'leia-me');
+  const zip = arqs => Buffer.from(fflate.zipSync(Object.fromEntries(arqs.map(a => [a.nome, new Uint8Array(a.buf)]))));
+  fs.writeFileSync(path.join(ent, 'sinapi', 'SINAPI-2026-09-formato-xlsx.zip'), zip(planilhaSinapi()));
+  const porZip = {};
+  arquivosSco().forEach(a => { const [z, n] = a.nome.split('/'); (porZip[z] = porZip[z] || []).push({ nome: n, buf: a.buf }); });
+  Object.keys(porZip).forEach(z => fs.writeFileSync(path.join(ent, 'sco', z), zip(porZip[z])));
+  const dados2 = path.join(tmp, 'dados2');
+  fs.cpSync(path.join(RAIZ, 'orcamento', 'dados'), dados2, { recursive: true });
+  const ind0 = JSON.parse(fs.readFileSync(path.join(dados2, 'indice.json'), 'utf8'));
+  ind0.sinapi = ind0.sinapi.filter(x => x.ref !== '2026-09' && x.ref !== '2026-10'); ind0.sco = ind0.sco.filter(x => x.ref !== '2026-09');
+  fs.writeFileSync(path.join(dados2, 'indice.json'), JSON.stringify(ind0));
+  const r = spawnSync(process.execPath, [path.join(RAIZ, 'scripts', 'bancos', 'atualizar.mjs'), '--entrada', ent, '--so-entrada'],
+    { env: Object.assign({}, process.env, { BANCOS_PASTA_DADOS: dados2, GITHUB_STEP_SUMMARY: '' }), encoding: 'utf8' });
+  if(r.status !== 0) throw new Error('saiu com ' + r.status + '\n' + r.stdout + r.stderr);
+  const ind = JSON.parse(fs.readFileSync(path.join(dados2, 'indice.json'), 'utf8'));
+  const s = ind.sinapi.find(x => x.ref === '2026-09'), c = ind.sco.find(x => x.ref === '2026-09');
+  if(!s || !c) throw new Error('não gravou: ' + JSON.stringify(ind.sinapi.map(x => x.ref)) + ' ' + JSON.stringify(ind.sco.map(x => x.ref)) + '\n' + r.stdout);
+  if(!/gravado SINAPI 09\/2026/.test(r.stdout) || !/gravado SCO 09\/2026/.test(r.stdout)) throw new Error(r.stdout);
+  return 'SINAPI ' + s.composicoes + ' composições, SCO ' + c.itens + ' itens';
+});
+await caso('pasta bancos-entrada com mês errado no nome é barrada e não grava', false, async () => {
+  const { spawnSync } = await import('node:child_process');
+  const { createRequire } = await import('node:module');
+  const fflate = createRequire(import.meta.url)('fflate');
+  const ent = path.join(tmp, 'entrada2'); fs.mkdirSync(ent, { recursive: true });
+  fs.writeFileSync(path.join(ent, 'SINAPI-2026-11-formato-xlsx.zip'), Buffer.from(fflate.zipSync(Object.fromEntries(planilhaSinapi().map(a => [a.nome, new Uint8Array(a.buf)])))));
+  const dados3 = path.join(tmp, 'dados3'); fs.cpSync(path.join(RAIZ, 'orcamento', 'dados'), dados3, { recursive: true });
+  const r = spawnSync(process.execPath, [path.join(RAIZ, 'scripts', 'bancos', 'atualizar.mjs'), '--entrada', ent, '--so-entrada'],
+    { env: Object.assign({}, process.env, { BANCOS_PASTA_DADOS: dados3, GITHUB_STEP_SUMMARY: '' }), encoding: 'utf8' });
+  const ind = JSON.parse(fs.readFileSync(path.join(dados3, 'indice.json'), 'utf8'));
+  if(r.status === 0) throw new Error('devia sair com erro');
+  if(ind.sinapi.some(x => x.ref === '2026-11')) throw new Error('gravou mês errado');
+  return 'barrado (' + (r.stdout.split('\n').find(l => /✗/.test(l)) || '').trim() + ')';
+});
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(falhas ? '\n' + falhas + ' FALHA(S)' : '\nTodos os casos passaram.');
 process.exit(falhas ? 1 : 0);
