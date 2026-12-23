@@ -3,7 +3,15 @@ name: Bancos mensais SINAPI e SCO
 # Baixa a SINAPI (Caixa, RJ) e o SCO (Prefeitura do Rio) de cada mês novo, confere,
 # converte e grava em orcamento/dados/ (um arquivo por mês; os meses anteriores ficam).
 # Se uma conferência falhar, o mês não é gravado e o GitHub manda e-mail com o motivo.
+# BANCOS-02 (23/12/2026): os sites da Caixa e da Prefeitura do Rio recusam os computadores do GitHub.
+# Isso agora é só AVISO; o mês entra pela pasta bancos-entrada/ (o dono baixa no navegador e envia
+# pela página do GitHub; esta rotina roda sozinha no envio). Lembrete por e-mail só nos dias 15 e 25.
 on:
+  # O dono enviou arquivos em bancos-entrada/ (SINAPI .zip da Caixa ou os 2 ZIPs Excel do SCO)
+  push:
+    branches: [main]
+    paths:
+      - 'bancos-entrada/**'
   # Num PR que mexe na rotina: baixa e confere de verdade, mas não grava nada no site
   pull_request:
     paths:
@@ -54,20 +62,32 @@ jobs:
             export BANCOS_PASTA_DADOS="$RUNNER_TEMP/dados"; cp -r ../../orcamento/dados "$BANCOS_PASTA_DADOS"
             echo "Teste do PR: nada é gravado no site."
           fi
-          if [ -n "$DESDE" ]; then node atualizar.mjs --fonte "$FONTE" --desde "$DESDE"; else node atualizar.mjs --fonte "$FONTE"; fi
+          # lembrete por e-mail só nos dias 15 e 25 (nos outros dias, site bloqueado é só aviso)
+          dia=$(TZ=America/Sao_Paulo date +%d)
+          if [ "${{ github.event_name }}" = "schedule" ] && { [ "$dia" = "15" ] || [ "$dia" = "25" ]; }; then export BANCOS_LEMBRETE=1; fi
+          extra=""
+          if [ -d ../../bancos-entrada ] && find ../../bancos-entrada -type f ! -iname 'README*' ! -name '.*' | grep -q .; then extra="--entrada ../../bancos-entrada"; fi
+          if [ "${{ github.event_name }}" = "push" ]; then
+            node atualizar.mjs $extra --so-entrada
+          elif [ -n "$DESDE" ]; then node atualizar.mjs $extra --fonte "$FONTE" --desde "$DESDE"
+          else node atualizar.mjs $extra --fonte "$FONTE"; fi
           echo "resultado=$?" >> "$GITHUB_ENV"
       - name: Publicar no site os meses gravados
         if: github.event_name != 'pull_request'
         run: |
+          # os arquivos enviados pela pasta já foram lidos: saem do repositório (fica só o LEIA-ME)
+          if [ -d bancos-entrada ]; then find bancos-entrada -type f ! -iname 'README*' ! -name '.*' -print0 | xargs -0 -r git rm -q --cached --ignore-unmatch --; find bancos-entrada -type f ! -iname 'README*' ! -name '.*' -delete; fi
           git add orcamento/dados
           if git diff --cached --quiet; then echo "Nenhum mês novo."; exit 0; fi
           meses=$(git diff --cached --name-only -- 'orcamento/dados/*/*.json.gz' | sed -E 's#orcamento/dados/([a-z]+)/([0-9]{4})-([0-9]{2}).*#\1 \3/\2#' | tr 'a-z' 'A-Z' | paste -sd ',' - | sed 's/,/, /g')
+          [ -z "$meses" ] && meses="pasta bancos-entrada limpa"
           git config user.name "Bancos mensais"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Bancos mensais: ${meses}"
+          git pull --rebase -q origin main || true   # o dono pode ter enviado outro arquivo enquanto a rotina rodava
           git push
       - name: Avisar se alguma fonte falhou
         if: env.resultado != '0'
         run: |
-          echo "::error::Uma das fontes não foi gravada. O motivo está no resumo desta execução."
+          echo "::error::Uma das fontes não foi gravada (ou falta um mês no site). O motivo e o passo a passo estão no resumo desta execução."
           exit 1

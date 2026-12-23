@@ -15612,6 +15612,87 @@ setInterval(function(){ try{ garantirBtnInstr(); }catch(e){} }, 1200);
   });
 })();
 </script>
+<!-- PATCH ORC-EMOP-SEL (23/12/2026): bloco NOVO; não altera funções existentes.
+     O dono não via as datas-base da EMOP guardadas na nuvem: SINAPI e SCO têm "📅 Mês", a EMOP não tinha.
+     Administrador: "📅 Mês" na barra da EMOP com todos os meses de emopMeses (escolher = carregar aquele mês).
+     Sem mês na nuvem, diz isso e como guardar. Usuário comum não vê nada. -->
+<script>
+(function(){
+  var ADMS = ['wfajardoeng@gmail.com', 'igororcobras@gmail.com'];
+  function souAdm(){
+    var c = window.__tcNuvem;
+    return !!(c && c.eu && !window.TC_VER_COMO_USUARIO && ADMS.indexOf(String(c.eu.email || '').toLowerCase()) >= 0);
+  }
+  function rot(m){ return m ? m.slice(4, 6) + '/' + m.slice(0, 4) : '?'; }
+  function mesAtual(){
+    var mt = window._emopImportMeta;
+    if(mt && mt.origem === 'nuvem-admin' && mt.mes) return mt.mes;
+    var db = /^(\d{2})\/(\d{4})$/.exec(String((document.getElementById('dataBaseEMOP') || {}).value || '').trim());
+    return db ? db[2] + db[1] : '';
+  }
+  function montar(){
+    var bar = document.getElementById('barEmop');
+    if(!bar) return null;
+    var sel = document.getElementById('selMesEmop');
+    if(sel) return sel;
+    var lb = document.createElement('label');
+    lb.id = 'lblMesEmop';
+    lb.style.cssText = 'font-size:9px;font-weight:700;color:#334155;display:flex;gap:3px;align-items:center';
+    lb.title = 'Só administradores: datas-base da EMOP guardadas na nuvem. Escolher um mês carrega aquele banco neste navegador.';
+    lb.innerHTML = '📅 Mês: <select id="selMesEmop" style="font-size:9px;padding:1px 3px;max-width:190px"><option value="">carregando...</option></select>';
+    var info = document.getElementById('infoBancoEmop');
+    bar.insertBefore(lb, info || null);
+    var aviso = document.createElement('span');
+    aviso.id = 'avisoMesEmop';
+    aviso.style.cssText = 'font-size:9px;color:#9a3412;width:100%;display:none';
+    bar.insertBefore(aviso, info || null);
+    sel = document.getElementById('selMesEmop');
+    sel.addEventListener('focus', function(){ preencher(); });
+    sel.addEventListener('change', async function(){
+      var mes = sel.value; if(!mes) return;
+      var M = window.__emopMeses; if(!M || !M.carregarMes) return;
+      sel.disabled = true;
+      try{ await M.carregarMes(mes); localStorage.setItem('tc_emop_adm_mes', mes); }
+      catch(e){ alert('❌ Não foi possível carregar a EMOP ' + rot(mes) + ': ' + ((e && (e.code || e.message)) || e)); }
+      sel.disabled = false; preencher();
+    });
+    return sel;
+  }
+  var lendo = false;
+  async function preencher(){
+    if(lendo || !souAdm()) return;
+    var sel = montar(); if(!sel) return;
+    var aviso = document.getElementById('avisoMesEmop');
+    var M = window.__emopMeses;
+    if(!M || !M.listarMeses) return;
+    lendo = true;
+    try{
+      var lista = await M.listarMeses();
+      var atual = mesAtual();
+      if(!lista.length){
+        sel.innerHTML = '<option value="">nenhum mês na nuvem</option>';
+        aviso.style.display = 'block';
+        aviso.textContent = '☁️ Ainda não há nenhuma data-base da EMOP guardada na nuvem. Importe a EMOP do mês (🗂️ Atualizar EMOP) e clique em "☁️ Guardar EMOP deste navegador".';
+      } else {
+        sel.innerHTML = lista.map(function(v){
+          return '<option value="' + v.mes + '"' + (v.mes === atual ? ' selected' : '') + '>' + rot(v.mes) + ' • ' + Number(v.nItensDipr || 0).toLocaleString('pt-BR') + ' serviços</option>';
+        }).join('') + (atual && !lista.some(function(v){ return v.mes === atual; }) ? '<option value="" selected>' + rot(atual) + ' (só neste navegador)</option>' : '');
+        if(!atual) sel.insertAdjacentHTML('afterbegin', '<option value="" selected>escolha o mês</option>');
+        aviso.style.display = 'none';
+      }
+    }catch(e){
+      sel.innerHTML = '<option value="">sem acesso à nuvem</option>';
+      aviso.style.display = 'block';
+      aviso.textContent = '☁️ Não foi possível ler as datas-base da EMOP na nuvem (' + ((e && (e.code || e.message)) || e) + ').';
+      console.error('[EMOP-SEL]', e);
+    }finally{ lendo = false; }
+  }
+  document.addEventListener('tc-orc-pronto', function(){ if(souAdm()){ montar(); setTimeout(preencher, 600); setTimeout(preencher, 6000); } });
+  /* depois de importar (o envio para a nuvem leva alguns segundos) */
+  document.addEventListener('tc-emop-importado', function(){ setTimeout(preencher, 15000); setTimeout(preencher, 60000); });
+  window.__emopSel = { preencher: preencher };
+})();
+</script>
 <!-- ESP-V1:INICIO (gerado por scripts/orcamento2/build.py; editar especialista.js) -->
 <script id="v1-esp">
 /* ==================== ESPECIALISTA EM ORÇAMENTO (ORC2-ESP-01) ====================

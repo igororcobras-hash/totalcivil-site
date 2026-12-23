@@ -9,6 +9,11 @@
 //   node atualizar.mjs --sinapi-arquivo X.zip --ref 2026-09   usa um arquivo já baixado
 //   node atualizar.mjs --sco-pasta pasta/ --ref 2026-09       idem (ZIPs/XLSX/PDF do SCO)
 //   node atualizar.mjs --semear-embutido        grava o banco embutido (08/2026) como 1º mês
+//   node atualizar.mjs --entrada ../../bancos-entrada [--so-entrada]
+//                                               grava os arquivos que o dono enviou pela pasta
+//                                               bancos-entrada/ (SINAPI pelo nome, SCO pelo conteúdo)
+// Site da Caixa/Prefeitura recusando o GitHub vira AVISO (não erro); com BANCOS_LEMBRETE=1 e o mês
+// esperado faltando, sai com erro para o GitHub mandar e-mail (a rotina liga isso nos dias 15 e 25).
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -21,7 +26,8 @@ const fflate = require('fflate');
 const PASTA_DADOS = process.env.BANCOS_PASTA_DADOS || path.join(RAIZ, 'orcamento', 'dados');
 const ARQ_INDICE = path.join(PASTA_DADOS, 'indice.json');
 const UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36';
-const PAGINA_SCO = 'https://controladoria.prefeitura.rio/tabelas-do-sistema-de-custos-para-obras-e-servicos-de-engenharia-sco-rio/';
+const PAGINA_SCO = process.env.SCO_PAGINA_URL || 'https://controladoria.prefeitura.rio/tabelas-do-sistema-de-custos-para-obras-e-servicos-de-engenharia-sco-rio/';
+const ESPERA_MS = +(process.env.BANCOS_ESPERA_MS || 15000);   // pausa entre tentativas (teste usa 0)
 const MODELO_SINAPI = process.env.SINAPI_URL_MODELO || 'https://www.caixa.gov.br/Downloads/sinapi-relatorios-mensais/SINAPI-{AAAA}-{MM}-formato-xlsx.zip';
 const MESES_PT = ['janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 
@@ -78,12 +84,24 @@ async function baixar(url){
     }catch(e){
       ultimoErro = new Error('não consegui baixar ' + url + ' (tentativa ' + t + ' de 4): ' + (e.name === 'AbortError' ? 'demorou mais de 10 minutos' : (e.cause && (e.cause.code || e.cause.message)) || e.message));
       console.log(ultimoErro.message);
-      await new Promise(res => setTimeout(res, 15000 * t));
+      await new Promise(res => setTimeout(res, ESPERA_MS * t));
     }
   }
   throw ultimoErro;
 }
 const ehZip = b => b && b.length > 4 && b[0] === 0x50 && b[1] === 0x4b;
+
+// BANCOS-02 (23/12/2026): desde out–dez/2026 os sites da Caixa e da Prefeitura do Rio recusam os
+// computadores do GitHub (HTTP 403, "Sua requisição foi negada", conexão cortada). Isso não é erro do
+// banco: vira AVISO, e o mês entra pela pasta bancos-entrada/ (o dono baixa no navegador e envia).
+export class ErroBloqueio extends Error {}
+const PASTA_ENTRADA_URL = 'https://github.com/igororcobras-hash/totalcivil-site/upload/main/bancos-entrada';
+export function paginaNegada(buf){
+  const t = buf ? buf.slice(0, 4000).toString('utf8') : '';
+  return /requisi[çc][ãa]o\s+(foi\s+)?negada|request\s+(was\s+)?(rejected|denied)|access\s+denied/i.test(t);
+}
+export function ehBloqueio(msg){ return /HTTP 403|ECONNRESET|ECONNREFUSED|UND_ERR_SOCKET|other side closed|requisi[çc][ãa]o foi negada/i.test(String(msg || '')); }
+const ehAindaNaoPublicada = msg => /redirect count exceeded/i.test(String(msg || ''));
 
 function abrirZip(buf){
   const arqs = fflate.unzipSync(new Uint8Array(buf));
@@ -202,8 +220,15 @@ async function rodarSinapi(op, log){
   if(!candidatos.length){ log.push('SINAPI: nada novo (último gravado: ' + refParaCompetencia(ultimo) + ').'); return; }
   for(const ref of candidatos.slice(-36)){
     const url = MODELO_SINAPI.replace('{AAAA}', ref.slice(0, 4)).replace('{MM}', ref.slice(5, 7));
-    const d = await baixar(url);
+    let d;
+    try{ d = await baixar(url); }
+    catch(e){
+      if(ehAindaNaoPublicada(e.message)){ log.push('SINAPI ' + refParaCompetencia(ref) + ': ainda não publicada (o site da Caixa responde em círculo).'); continue; }
+      if(ehBloqueio(e.message)) throw new ErroBloqueio('SINAPI ' + refParaCompetencia(ref) + ': o site da Caixa recusou o computador do GitHub (' + e.message.replace(/^.*: /, '') + ').');
+      throw e;
+    }
     if(d.status === 404){ log.push('SINAPI ' + refParaCompetencia(ref) + ': ainda não publicada (' + url + ' não existe).'); continue; }
+    if(!ehZip(d.buf) && paginaNegada(d.buf)) throw new ErroBloqueio('SINAPI ' + refParaCompetencia(ref) + ': o site da Caixa respondeu "requisição negada" ao computador do GitHub.');
     if(!ehZip(d.buf)) throw new C.ErroConferencia('SINAPI ' + refParaCompetencia(ref) + ': o site da Caixa respondeu uma página (' + d.tipo + ') em vez do ZIP. Provável bloqueio do site da Caixa. Endereço: ' + url);
     const r = converterSinapi(abrirZip(d.buf), ref, url);
     gravarMes('sinapi', ref, r.dados, r.extra);
@@ -344,8 +369,11 @@ async function rodarSco(op, log){
   const ind = lerIndice();
   const temos = new Set(ind.sco.map(x => x.ref));
   const ultimo = ind.sco.length ? ind.sco.map(x => x.ref).sort().pop() : '2026-08';
-  const pag = await baixar(PAGINA_SCO);
+  let pag;
+  try{ pag = await baixar(PAGINA_SCO); }
+  catch(e){ if(ehBloqueio(e.message)) throw new ErroBloqueio('SCO: o site da Prefeitura do Rio recusou o computador do GitHub (' + e.message.replace(/^.*: /, '') + ').'); throw e; }
   if(!pag.buf) throw new C.ErroConferencia('SCO: a página da Prefeitura não abriu (' + PAGINA_SCO + ')');
+  if(paginaNegada(pag.buf)) throw new ErroBloqueio('SCO: o site da Prefeitura do Rio respondeu "Sua requisição foi negada" ao computador do GitHub.');
   const grupos = linksSco(pag.buf.toString('utf8'));
   if(!grupos.length) throw new C.ErroConferencia('SCO: não achei nenhum link de ZIP na página da Prefeitura. O site pode ter mudado: ' + PAGINA_SCO);
   const pendentes = grupos.filter(g => !temos.has(g.ref) && (op.desde ? g.ref >= op.desde : g.ref > ultimo));
@@ -370,6 +398,104 @@ async function rodarSco(op, log){
   }
 }
 
+// ---------------------------------------------------------------- pasta bancos-entrada/ (BANCOS-02)
+// O dono baixa no navegador (de graça, nos sites oficiais) e envia pela página do GitHub:
+//   SINAPI: SINAPI-AAAA-MM-formato-xlsx.zip (ou a planilha SINAPI_Referência_AAAA_MM.xlsx)
+//   SCO:    os ZIPs ...COMPOSICOES-O-EXCEL.zip e ...COMPOSICOES-D-EXCEL.zip (PDF do FGV07 é opcional)
+// O mês da SINAPI sai do nome; o do SCO sai do conteúdo (linha "Referência") ou de uma pasta AAAA-MM.
+function listarArquivos(pasta){
+  const out = [];
+  for(const n of fs.readdirSync(pasta, { withFileTypes: true })){
+    const c = path.join(pasta, n.name);
+    if(n.isDirectory()) out.push(...listarArquivos(c));
+    else if(!/^(README|LEIA-?ME)/i.test(n.name) && !n.name.startsWith('.')) out.push(c);
+  }
+  return out;
+}
+export function refDoNome(nome){
+  const m = /(20\d{2})[-_ ]?(0[1-9]|1[0-2])(?!\d)/.exec(path.basename(nome)) || /(20\d{2})[-_](0[1-9]|1[0-2])(?:\/|\\)/.exec(nome);
+  return m ? m[1] + '-' + m[2] : null;
+}
+export function ehSinapi(nome){ return /sinapi/i.test(path.basename(nome)); }
+// mês do SCO pelo conteúdo: o mais frequente entre as planilhas que dizem "Referência"
+export function refDoConteudoSco(arqs){
+  const cont = {};
+  for(const a of arqs){
+    if(!/\.xlsx?$/i.test(a.nome)) continue;
+    let topo = '';
+    try{ topo = matrizDaPrimeiraAba(a.buf).slice(0, 6).map(r => (r || []).join(' ')).join(' '); }catch(e){ continue; }
+    const t = (/refer[êe]ncia\s*:?\s*([^\s;|]+(?:\s+de\s+\d{4})?)/i.exec(topo) || [])[1];
+    const r = t ? lerReferencia(t) : null;
+    if(r) cont[r] = (cont[r] || 0) + 1;
+  }
+  const ord = Object.keys(cont).sort((a, b) => cont[b] - cont[a]);
+  return ord[0] || null;
+}
+async function rodarEntrada(pasta, log){
+  if(!fs.existsSync(pasta)){ log.push('Pasta de entrada vazia.'); return; }
+  const todos = listarArquivos(pasta);
+  if(!todos.length){ log.push('Pasta de entrada vazia.'); return; }
+  const sin = todos.filter(ehSinapi), sco = todos.filter(f => !ehSinapi(f));
+  const erros = [];
+  for(const f of sin){
+    try{
+      const ref = refDoNome(f);
+      if(!ref) throw new C.ErroConferencia('SINAPI (pasta de entrada): não achei o mês no nome do arquivo ' + path.basename(f) + '. Use o nome como vem da Caixa: SINAPI-AAAA-MM-formato-xlsx.zip');
+      const buf = fs.readFileSync(f);
+      const arqs = ehZip(buf) && !/\.xlsx$/i.test(f) ? abrirZip(buf) : [{ nome: path.basename(f), buf }];
+      const r = converterSinapi(arqs, ref, 'pasta de entrada: ' + path.basename(f));
+      gravarMes('sinapi', ref, r.dados, r.extra);
+      log.push(r.rel.texto(), '  → gravado SINAPI ' + refParaCompetencia(ref) + ' (enviado pela pasta bancos-entrada)');
+    }catch(e){ erros.push(e); log.push((e instanceof C.ErroConferencia ? '' : 'ERRO SINAPI: ') + (e.message || e)); }
+  }
+  if(sco.length){
+    // agrupa por pasta AAAA-MM, se houver; senão tudo é um mês só
+    const grupos = {};
+    for(const f of sco){
+      const m = /(?:^|[\/\\])(20\d{2})-(0[1-9]|1[0-2])(?:[\/\\])/.exec(path.relative(pasta, f).replace(/^/, '/'));
+      const k = m ? m[1] + '-' + m[2] : '';
+      (grupos[k] = grupos[k] || []).push(f);
+    }
+    for(const k of Object.keys(grupos)){
+      try{
+        const arqs = [];
+        for(const f of grupos[k]){
+          const buf = fs.readFileSync(f), n = path.basename(f);
+          if(ehZip(buf) && /\.zip$/i.test(n)) abrirZip(buf).forEach(x => arqs.push({ nome: n + '/' + x.nome, buf: x.buf }));
+          else arqs.push({ nome: n, buf });
+        }
+        const ref = k || refDoConteudoSco(arqs);
+        if(!ref) throw new C.ErroConferencia('SCO (pasta de entrada): os arquivos não dizem o mês. Envie dentro de uma pasta com o mês, ex.: bancos-entrada/sco/2026-10/');
+        const r = await converterSco(arqs, ref, 'pasta de entrada: ' + grupos[k].map(f => path.basename(f)).join(', '));
+        gravarMes('sco', ref, r.dados, r.extra);
+        log.push(r.rel.texto(), '  → gravado SCO ' + refParaCompetencia(ref) + ' (enviado pela pasta bancos-entrada)');
+      }catch(e){ erros.push(e); log.push((e instanceof C.ErroConferencia ? '' : 'ERRO SCO: ') + (e.message || e)); }
+    }
+  }
+  if(erros.length){ const e = new C.ErroConferencia('A pasta bancos-entrada tinha arquivos que não foram gravados (motivo acima).'); e.jaNoLog = true; throw e; }
+}
+
+// O que falta e como mandar pela pasta (texto do resumo e do e-mail)
+export function mesesEsperados(ind, hoje){
+  const atual = hoje || mesAtual();
+  const falta = [];
+  const sin = somarMes(atual, -1), sco = somarMes(atual, -2);   // a Caixa publica o mês anterior; o SCO sai com ~1 mês a mais
+  if(!ind.sinapi.some(x => x.ref >= sin)) falta.push({ fonte: 'sinapi', ref: sin });
+  if(!ind.sco.some(x => x.ref >= sco)) falta.push({ fonte: 'sco', ref: sco });
+  return falta;
+}
+function comoEnviar(falta){
+  const l = ['', 'COMO COLOCAR O MÊS NO SITE (de graça, leva 2 minutos):'];
+  falta.forEach(f => {
+    if(f.fonte === 'sinapi') l.push('  SINAPI ' + refParaCompetencia(f.ref) + ': baixe "SINAPI-' + f.ref + '-formato-xlsx" em https://www.caixa.gov.br/site/Paginas/downloads.aspx#categoria_888',
+      '     e envie o .zip (sem abrir) em ' + PASTA_ENTRADA_URL + '/sinapi');
+    else l.push('  SCO ' + refParaCompetencia(f.ref) + ': baixe os 2 ZIPs "Excel" (Onerado e Desonerado) do mês em ' + PAGINA_SCO,
+      '     e envie os 2 .zip (sem abrir) em ' + PASTA_ENTRADA_URL + '/sco');
+  });
+  l.push('  Depois do envio a rotina roda sozinha, confere e grava o mês (e manda e-mail se algo não bater).');
+  return l.join('\n');
+}
+
 // ---------------------------------------------------------------- semente (08/2026)
 function semearEmbutido(log){
   const e = bancoEmbutido();
@@ -388,15 +514,33 @@ async function main(){
   const op = args();
   const log = [];
   const erros = [];
+  const bloqueios = [];
   if(op['semear-embutido']) semearEmbutido(log);
+  if(op.entrada){
+    try{ await rodarEntrada(op.entrada, log); }
+    catch(e){ erros.push(e); if(!e.jaNoLog) log.push('ERRO ENTRADA: ' + (e.message || e)); }
+  }
   const fonte = op.fonte || 'todas';
   for(const [nome, fn] of [['sinapi', rodarSinapi], ['sco', rodarSco]]){
     if(op['semear-embutido'] && !op.fonte) break;
+    if(op['so-entrada']) break;
     if(fonte !== 'todas' && fonte !== nome) continue;
     if(nome === 'sinapi' && op['sco-pasta'] && !op['sinapi-arquivo']) continue;
     if(nome === 'sco' && op['sinapi-arquivo'] && !op['sco-pasta']) continue;
     try{ await fn(op, log); }
-    catch(e){ erros.push(e); log.push((e instanceof C.ErroConferencia ? '' : 'ERRO ' + nome.toUpperCase() + ': ') + (e.message || e)); }
+    catch(e){
+      if(e instanceof ErroBloqueio){ bloqueios.push(e); log.push('AVISO ' + e.message); continue; }
+      erros.push(e); log.push((e instanceof C.ErroConferencia ? '' : 'ERRO ' + nome.toUpperCase() + ': ') + (e.message || e));
+    }
+  }
+  // site bloqueado não é erro; só nos dias de lembrete (BANCOS_LEMBRETE=1) e se o mês esperado faltar
+  const falta = mesesEsperados(lerIndice());
+  if(bloqueios.length && falta.length){
+    log.push(comoEnviar(falta));
+    if(process.env.BANCOS_LEMBRETE === '1'){
+      erros.push(new Error('lembrete'));
+      log.push('', 'LEMBRETE: falta ' + falta.map(f => f.fonte.toUpperCase() + ' ' + refParaCompetencia(f.ref)).join(' e ') + ' no site (este aviso sai só nos dias 15 e 25).');
+    }
   }
   const texto = log.join('\n');
   console.log(texto);
