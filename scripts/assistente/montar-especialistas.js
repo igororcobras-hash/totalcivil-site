@@ -32,7 +32,7 @@ function equipe() {
 }
 function pacote() {
   const dir = path.join(RAIZ, '.claude', 'agents'), E = { equipe: equipe(), ag: {}, ap: {} };
-  for (const f of fs.readdirSync(dir).sort()) if (f.endsWith('.md')) {
+  for (const f of fs.readdirSync(dir).sort()) if (/^eng-.*\.md$/.test(f)) {
     const k = f.replace(/\.md$/, ''), t = fs.readFileSync(path.join(dir, f), 'utf8');
     /* treino extra: soluções reais de redimensionamento (engenharia/solucoes/<agente>.md), se houver */
     const sol = semFront(ler('engenharia/solucoes/' + k + '.md')).trim();

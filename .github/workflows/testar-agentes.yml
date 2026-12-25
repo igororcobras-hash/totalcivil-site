@@ -1,0 +1,35 @@
+name: Testar agentes do site
+
+# Robô MAESTRO-01: abre todos os programas, pergunta a cada agente e confere o Maestro.
+# Falhou = o GitHub manda e-mail ao dono do repositório. Não publica nem altera nada.
+on:
+  schedule:
+    - cron: '47 7 * * *'   # todo dia, 4h47 de Brasília: site no ar + IA gratuita
+  push:
+    branches: [main]
+    paths: ['assistente*.js', 'engenharia/**', '.claude/agents/**', '*/index.html', 'scripts/assistente/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  testar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright && playwright install --with-deps chromium
+      - name: Calculadora
+        run: node scripts/assistente/t-calculos.js
+      - name: Bases atualizadas
+        run: node scripts/assistente/montar-base.js
+      - name: Programas e Maestro (IA simulada)
+        if: github.event_name != 'schedule'
+        run: python3 scripts/assistente/t-agentes.py
+      - name: Site no ar e IA gratuita de verdade
+        if: github.event_name != 'push'
+        run: python3 scripts/assistente/t-agentes.py --ao-vivo
