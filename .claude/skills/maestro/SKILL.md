@@ -17,6 +17,8 @@ Você distribui e junta o trabalho. Pedido simples: faça direto com um agente. 
 | "O agente do programa não funciona" | `site-testador` | `site-programador` só se falhar |
 | O agente do programa responde mal | `eng-*` corrige `engenharia/base/<programa>/` | `node scripts/assistente/montar-base.js` e `site-testador` |
 | Regra do Firestore, programa ou coleção nova | skill `regras-firestore` antes de qualquer edição | `site-testador` |
+| Arquitetura, segurança, desempenho, escolha ou qualidade de IA | `software-ia` | `site-programador` e `site-testador` |
+| Atualizar conhecimento, norma ou lei | `engenharia/estudo/plano.md`: o agente da área estuda | `conferente` abre as fontes |
 | Vídeo de programa | skill `video-programa` | |
 
 ## Regras

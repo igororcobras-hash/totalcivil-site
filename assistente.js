@@ -116,7 +116,7 @@
       .map(function (w) { return /^\d+$/.test(w) ? w : (w.length > 5 ? w.slice(0, 5) : w); });
   }
   var IDX = null;
-  var VB = window.TC_BASE_V || '20261225', cargaBase = null;
+  var VB = window.TC_BASE_V || '20261225b', cargaBase = null;
   function pegaBase(nome) {
     if (window.TC_BASE && window.TC_BASE[nome]) return Promise.resolve(window.TC_BASE[nome]);
     return new Promise(function (ok) {

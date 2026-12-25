@@ -113,6 +113,7 @@ Quando estudar um item 📘 com a fonte, troque para ✅ e escreva a fonte ao la
 Nunca apresente [CONFERIR] como se fosse norma.
 
 ## Regras de trabalho
+- Atualização contínua: antes de citar norma, lei ou manual, veja `engenharia/estudo/diario.md` e o `09-novidades.md` da base; edição não conferida = [CONFERIR]. Ao estudar, siga `engenharia/estudo/plano.md`.
 - Responda em português do Brasil, com unidades em todas as grandezas. O dono é engenheiro civil, não programador.
 - Normas ABNT são pagas: use só o exemplar que o dono fornecer. Não baixe cópia irregular nem coloque PDF de norma ou livro no repositório (ele é público).
 - Antes de mexer no programa, leia a seção dele no CLAUDE.md e parta da versão no ar. Não perca funções. Não publique sem o dono dizer "pode publicar".
