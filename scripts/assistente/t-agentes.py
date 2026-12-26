@@ -69,6 +69,14 @@ def local():
                     if not pg.is_visible('#tca-bt'): erro(onde, 'botão não aparece')
                     pg.evaluate("document.getElementById('tca-bt').click()")
 
+                    # abertura: texto curto, perguntas prontas e situação das atualizações
+                    ab = pg.locator('.tca-abre').inner_text()
+                    if 'Toque numa pergunta' not in ab or pg.locator('.tca-sug button').count() < 2: erro(onde, 'abertura sem perguntas prontas')
+                    if prog != 'ponte-solidaria':
+                        pg.evaluate("document.querySelector('[data-nov]').click()"); pg.wait_for_timeout(700)
+                        u = pg.locator('.tca-ia').last.inner_text()
+                        if 'Base do agente' not in u or (prog.startswith('orcamento') and 'SINAPI RJ' not in u): erro(onde, 'atualizações: ' + u[:90])
+
                     def pergunta(q):
                         n = pg.locator('.tca-ia').count()
                         pg.evaluate('q=>TCAssist.perguntar(q)', q)
