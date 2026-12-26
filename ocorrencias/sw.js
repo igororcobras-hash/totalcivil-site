@@ -22,7 +22,7 @@ const LOCAIS = [
   '/ocorrencias/lib/tesseract/tesseract-core-simd-lstm.wasm.js', '/ocorrencias/lib/tesseract/tesseract-core-lstm.wasm.js',
   '/ocorrencias/lib/tesseract/por.traineddata.gz',
   '/firebase-config.js', '/assistente-abas.js', '/estado-pagina.js',
-  '/assistente.js', '/assistente-calculos.js', '/assistente-especialistas.js', '/assistente-base/ocorrencias.js', '/assistente-base/formulas.js'
+  '/assistente.js', '/assistente-calculos.js', '/assistente-equipe.js', '/assistente-especialistas.js', '/assistente-base/ocorrencias.js', '/assistente-base/formulas.js'
 ];
 const LEAF = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/';
 const FB = 'https://www.gstatic.com/firebasejs/12.19.0/';

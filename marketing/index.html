@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Marketing · Total Civil</title>
+<!-- MKT-01 (26/12/2026): planos de investimento em propaganda. A tela só abre para administrador; os planos salvos ficam na
+     coleção "marketing" do Firestore, que só administrador lê e grava. O código desta página é público: nunca escrever aqui
+     verba, resultado ou contato. Os números de custo e conversão são HIPÓTESES editáveis, trocadas pelos resultados reais. -->
+<style>
+:root{--azul:#13294b;--azul2:#1d3a66;--lar:#f2894a;--lar2:#b8410e;--bg:#F6F4EF;--papel:#fff;--tinta:#1a2130;--mute:#5b6575;--linha:#e3ded3;--luz:#fde3cf}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tinta);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,select,input,textarea{font:inherit;color:inherit}:focus-visible{outline:3px solid var(--lar);outline-offset:2px}
+.topo{background:linear-gradient(135deg,var(--azul),var(--azul2));color:#fff;padding:14px max(3vw,14px);display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.topo a{color:#fff;text-decoration:none}.topo b{font-size:20px}.topo b span{color:var(--lar)}
+main{max-width:1100px;margin:0 auto;padding:18px max(3vw,14px) 110px}
+.abas{display:flex;gap:6px;overflow-x:auto;margin-bottom:14px}.abas button{white-space:nowrap;min-height:44px;padding:0 14px;border:1px solid var(--linha);border-radius:10px;background:var(--papel);font-weight:600;cursor:pointer}.abas button[aria-selected=true]{background:var(--azul);color:#fff}
+.card{background:var(--papel);border:1px solid var(--linha);border-radius:14px;padding:16px;margin-bottom:14px}h1{font-size:22px;margin:0 0 4px}h2{font-size:18px;margin:0 0 8px}
+.gr{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}label{display:block;font-size:14px;font-weight:600}label input,label select,label textarea{display:block;width:100%;min-height:44px;margin-top:4px;padding:8px 10px;border:1px solid #c9c3b6;border-radius:9px;background:#fff;font-weight:400}
+.mini{font-size:13px;color:var(--mute)}.bt{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--linha);background:var(--papel);cursor:pointer;font-weight:600}.bt.lar{background:var(--lar);border-color:var(--lar);color:#24140a}.bts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.rol{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{border-bottom:1px solid var(--linha);padding:8px;text-align:right;font-variant-numeric:tabular-nums}th:first-child,td:first-child{text-align:left}thead th{background:#f0ece2}tfoot td{font-weight:700}td input{width:96px;min-height:40px;text-align:right;border:1px solid #c9c3b6;border-radius:8px;padding:4px 6px}
+.num{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0}.num div{background:#f7f4ec;border-radius:10px;padding:10px}.num b{display:block;font-size:20px}
+.post{border:1px solid var(--linha);border-radius:12px;padding:12px;margin:10px 0}.post h3{margin:0 0 4px;font-size:16px}.post p{white-space:pre-line;margin:6px 0}.tag{display:inline-block;font-size:12px;background:var(--luz);color:var(--lar2);border-radius:8px;padding:2px 8px;margin-right:4px}
+.av{background:#fff6e6;border:1px solid #f0cf9a;border-radius:10px;padding:10px;margin:8px 0;font-size:14px}.bom{color:#166534;font-weight:600}.ruim{color:#9a3412;font-weight:600}
+#trava{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;text-align:center;padding:24px;z-index:99999}
+td,th{white-space:nowrap}td:first-child{white-space:normal;min-width:130px}@media (max-width:700px){td:first-child .mini{display:none}.gr{grid-template-columns:1fr 1fr}th,td{padding:8px 6px}label{display:flex;flex-direction:column;justify-content:flex-end}}@media (max-width:700px){td:first-child .bom,td:first-child .ruim{font-size:13px}}@media print{.abas,.bts,.topo,#tca-bt,#tca{display:none!important}}
+</style>
+</head>
+<body>
+<div id="trava"><b>Total Civil · Marketing</b><span id="trava-msg">Conferindo o seu acesso…</span><span id="trava-bts"></span></div>
+<header class="topo"><a href="/"><b>TOTAL <span>CIVIL</span></b> · Marketing</a><span class="mini" style="color:#fff">🔒 Só administradores</span></header>
+<main id="app" hidden></main>
+<script src="/firebase-config.js"></script>
+<script>
+/* ───────── MOTOR (sem tela; testado em scripts/marketing/t-marketing.js) ───────── */
+var MK = (function () {
+  'use strict';
+  /* cpc = custo por clique em R$; conv = % dos cliques que criam conta. HIPÓTESES de partida, não são dados de mercado. */
+  var CANAIS = {
+    insta: { n: 'Instagram e Facebook', cpc: 1.5, conv: 6, imposto: 1, quem: 'Estudantes, projetistas, mestres de obras e engenheiros jovens' },
+    google: { n: 'Google Pesquisa', cpc: 2.5, conv: 10, imposto: 0, quem: 'Quem já procura “planilha de orçamento SINAPI” ou “programa de drenagem”' },
+    youtube: { n: 'YouTube', cpc: 2, conv: 4, imposto: 0, quem: 'Quem assiste aula de orçamento, drenagem e concreto' },
+    linkedin: { n: 'LinkedIn', cpc: 12, conv: 12, imposto: 0, minUsd: 10, quem: 'Engenheiros de construtora, fiscais e gestores de obra pública' }
+  };
+  var OBJ = {
+    cadastro: { n: 'Mais cadastros grátis', p: { insta: 45, google: 35, youtube: 20, linkedin: 0 } },
+    orgao: { n: 'Propostas de prefeituras e construtoras', p: { insta: 15, google: 40, youtube: 5, linkedin: 40 } },
+    marca: { n: 'Tornar o site conhecido', p: { insta: 50, google: 10, youtube: 40, linkedin: 0 } }
+  };
+  /* Exemplo oficial da Meta: orçamento de R$ 1.138,30 para veicular R$ 1.000 (só 87,85 % viram anúncio) */
+  var META_LIQ = 0.8785;
+  function cent(x) { return Math.round(Number((x * 100).toFixed(4))); }
+  /* divide centavos sem sobrar nem faltar */
+  function rateio(tot, pesos) {
+    var k = Object.keys(pesos), s = k.reduce(function (a, x) { return a + pesos[x]; }, 0), o = {}, r = []; if (!s) return o;
+    var usado = 0; k.forEach(function (x) { var v = tot * pesos[x] / s, f = Math.floor(v + 1e-9); o[x] = f; usado += f; r.push([v - f, x]); });
+    r.sort(function (a, b) { return b[0] - a[0]; }); for (var i = 0; i < tot - usado; i++) o[r[i][1]]++; return o;
+  }
+  /* e = {verba (R$/mês), meses, obj, dolar, hip:{canal:{cpc,conv}}, cliente (% dos cadastros que viram pagantes), valor (R$/mês por cliente)} */
+  function plano(e) {
+    var tot = cent(e.verba), pesos = Object.assign({}, OBJ[e.obj].p), avisos = [];
+    Object.keys(pesos).forEach(function (k) { if (!pesos[k]) delete pesos[k]; });
+    if (pesos.linkedin) {
+      var min = cent(CANAIS.linkedin.minUsd * e.dolar * 30), q = rateio(tot, pesos).linkedin;
+      if (q < min) { delete pesos.linkedin; avisos.push('LinkedIn pago pede pelo menos US$ 10 por dia (cerca de R$ ' + fmt(min) + ' por mês com o dólar informado). Com esta verba ele entra só com posts grátis, e o dinheiro vai para os outros canais.'); }
+    }
+    /* menos de R$ 10 por dia num canal dá poucos cliques para aprender: junta tudo nos melhores */
+    var ord = Object.keys(pesos).sort(function (a, b) { return pesos[b] - pesos[a]; });
+    while (ord.length > 1 && rateio(tot, pesos)[ord[ord.length - 1]] < 30000) { var fora = ord.pop(); delete pesos[fora]; avisos.push(CANAIS[fora].n + ' ficou de fora do pago: daria menos de R$ 10 por dia. Use posts grátis nele.'); }
+    var d = rateio(tot, pesos), L = Object.keys(d).map(function (k) {
+      var h = (e.hip && e.hip[k]) || CANAIS[k], pago = d[k], liq = CANAIS[k].imposto ? Math.floor(pago * META_LIQ + 1e-9) : pago, cl = h.cpc > 0 ? Math.floor(liq / cent(h.cpc)) : 0, cd = cl * h.conv / 100;
+      return { k: k, n: CANAIS[k].n, pago: pago, liq: liq, dia: Math.floor(liq / 30), cliques: cl, cad: cd, cpa: cd > 0 ? Math.round(pago / cd) : null };
+    });
+    var cad = L.reduce(function (s, x) { return s + x.cad; }, 0), cli = cad * e.cliente / 100, rec = Math.round(cli * cent(e.valor));
+    return { linhas: L, avisos: avisos, pago: tot, total: tot * e.meses, cliques: L.reduce(function (s, x) { return s + x.cliques; }, 0), cad: cad, cpa: cad > 0 ? Math.round(tot / cad) : null, cli: cli, receita: rec, custoCli: cli > 0 ? Math.round(tot / cli) : null,
+      meses: cli > 0 && e.valor > 0 ? Math.ceil(tot / cli / cent(e.valor) - 1e-9) : null };
+  }
+  /* resultado real de um canal → decisão */
+  function avalia(r, alvo) {
+    var g = cent(r.gasto || 0), c = +r.cliques || 0, d = +r.cad || 0, cpc = c ? Math.round(g / c) : null, cpa = d ? Math.round(g / d) : null, conv = c ? d / c * 100 : null;
+    if (!g) return { cpc: cpc, cpa: cpa, conv: conv, t: 'Sem gasto informado', ok: 0 };
+    if (c < 100) return { cpc: cpc, cpa: cpa, conv: conv, t: 'Ainda é cedo: espere 100 cliques antes de decidir', ok: 0 };
+    if (!d) return { cpc: cpc, cpa: cpa, conv: conv, t: 'Pausar: 100 cliques ou mais e nenhum cadastro. Troque o anúncio ou o público', ok: -1 };
+    if (cpa <= alvo * 0.8) return { cpc: cpc, cpa: cpa, conv: conv, t: 'Aumentar a verba em 20 %: cadastro mais barato que a meta', ok: 1 };
+    if (cpa <= alvo * 1.2) return { cpc: cpc, cpa: cpa, conv: conv, t: 'Manter: dentro da meta', ok: 1 };
+    return { cpc: cpc, cpa: cpa, conv: conv, t: 'Diminuir ou trocar o anúncio: cadastro mais caro que a meta', ok: -1 };
+  }
+  function fmt(c) { var n = c < 0; c = Math.abs(Math.round(c)); return (n ? '-' : '') + String(Math.floor(c / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + ('0' + c % 100).slice(-2); }
+  function link(url, canal, camp) { return 'https://totalcivil.com.br' + url + '?utm_source=' + canal + '&utm_medium=social&utm_campaign=' + camp; }
+  return { CANAIS: CANAIS, OBJ: OBJ, plano: plano, avalia: avalia, rateio: rateio, fmt: fmt, cent: cent, link: link };
+})();
+/* ───────── POSTS: só o que o site faz de verdade; nada de promessa de resultado ───────── */
+var POSTS = [
+  ['Orçamento', 'Reels', 'Seu orçamento passa na conferência?', 'Item em unidade com quantidade quebrada. Código igual com preço diferente. Total que não fecha.\n\nSão erros que voltam o processo. O Orçamento de Obras V2 aponta cada um antes de você enviar.', 'Grave a tela: abra o Orçamento V2, toque em Conferir orçamento e mostre um apontamento.', 'orcamento'],
+  ['Drenagem', 'Reels', 'Do greide à rede de drenagem, no navegador', 'Bacias, bocas de lobo, galerias, perfil e verificação no mesmo projeto. Se um trecho entra em carga, o programa mostra onde.', 'Mostre o 3D com a água correndo e o alerta de enchimento.', 'drenagem'],
+  ['BDI', 'Carrossel', 'BDI: 4 perguntas antes de enviar a planilha', '1. A administração local está no custo direto, e não no BDI?\n2. O regime é onerado ou desonerado?\n3. O percentual está na faixa do TCU para o tipo de obra?\n4. A composição do BDI está no processo?\n\nSalve este post para a próxima licitação.', 'Cinco cartões: capa, uma pergunta por cartão.', 'orcamento'],
+  ['Pavimento', 'Reels', 'CBR baixo? Veja o que muda no pavimento', 'Informe o CBR e o número N. O programa calcula as camadas pelo método do DNIT e desenha a seção.', 'Mude o CBR na tela e mostre a espessura mudando.', 'pavimento'],
+  ['Lei 14.133', 'Carrossel', 'Seu documento ainda cita a Lei 8.666?', 'Ela foi revogada em 30/12/2023. Processo novo segue a Lei 14.133/2021.\n\nA 👥 Equipe confere do Total Civil acha citação antiga, conta errada e valor por extenso que não bate.', 'Print do relatório da conferência, sem dado de cliente.', 'orcamento'],
+  ['Esgoto', 'Vídeo curto', 'Rede de esgoto a partir das ruas', 'Desenhe as ruas e informe as cotas. O programa propõe os poços de visita, o sentido e o dimensionamento, com tensão trativa e lâmina conferidas.', 'Use trecho do vídeo pronto do Esgoto.', 'esgoto'],
+  ['Concreto', 'Reels', 'A punção não passou. E agora?', 'Aumentar a altura, o fck ou o pilar? Veja o efeito de cada mudança na sapata, com 3D e quantitativo.', 'Mostre a sapata reprovando e depois passando.', 'concreto'],
+  ['Campo', 'Reels', 'Fotos de campo organizadas no mapa', 'O programa lê a coordenada da foto e monta o arquivo do Google Earth.', 'Antes e depois: pasta de fotos e mapa com os pontos. Use fotos sem rosto nem placa.', 'googleearth'],
+  ['Bastidor', 'Foto', 'Feito por engenheiro, para obra de verdade', 'O Total Civil nasceu da rotina de orçamento, licitação e fiscalização de obra. Qual conta mais toma o seu tempo? Responda nos comentários.', 'Foto sua na obra ou na mesa de projeto.', ''],
+  ['Intertravado', 'Carrossel', 'Pavimento intertravado: por onde começar', 'Tráfego, CBR, sub-base, areia e bloco. O programa segue a IP-06/2004 e entrega a memória de cálculo.', 'Um cartão por camada, com o desenho do programa.', 'intertravado'],
+  ['Grátis', 'Stories', '2 meses grátis em todos os programas', 'Crie a conta e use: orçamento, drenagem, esgoto, pavimento, concreto e mais. Depois do período grátis, a continuidade é paga, com proposta.', 'Três telas: programa, botão Criar conta, link.', 'cadastro'],
+  ['Prefeituras', 'LinkedIn', 'Da vistoria à medição no mesmo lugar', 'Ocorrência com foto e coordenada, programação da semana, execução e memória de cálculo da medição. Para secretarias de obras e empresas contratadas. Peça uma proposta pelo site.', 'Documento em PDF de 5 páginas com telas do Serviços Públicos (obra de demonstração).', 'proposta']
+];
+</script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (i) { return document.getElementById(i); }, esc = function (t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  var num = function (v) { v = String(v == null ? '' : v).trim(); if (v.indexOf(',') >= 0) v = v.replace(/\./g, '').replace(',', '.'); var n = Number(v); return isFinite(n) && n >= 0 ? n : 0; };
+  var RS = function (c) { return c == null ? '—' : 'R$ ' + MK.fmt(c); }, N1 = function (n) { return n.toLocaleString('pt-BR', { maximumFractionDigits: n < 10 ? 1 : 0 }); };
+  var hoje = new Date(), seg = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() + ((8 - hoje.getDay()) % 7 || 7));
+  function iso(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function hip0() { var o = {}; Object.keys(MK.CANAIS).forEach(function (k) { o[k] = { cpc: MK.CANAIS[k].cpc, conv: MK.CANAIS[k].conv }; }); return o; }
+  function novo() { return { id: null, nome: 'Plano 1', verba: 900, meses: 3, obj: 'cadastro', dolar: 5.5, cliente: 5, valor: 55, ini: iso(seg), hip: hip0(), real: {} }; }
+  var P = novo(), aba = 'plano', DBX = null, L = [];
+  try { var g = JSON.parse(localStorage.getItem('tc_mkt_rasc')); if (g && g.hip) P = Object.assign(novo(), g); } catch (e) {}
+  function guarda() { try { localStorage.setItem('tc_mkt_rasc', JSON.stringify(P)); } catch (e) {} }
+  function ent(f) { return Object.assign({}, P, { verba: P.verba * (f || 1) }); }
+  function campo(k, t, x) { return '<label>' + t + '<input data-k="' + k + '" inputmode="decimal" value="' + String(P[k]).replace('.', ',') + '"></label>' + (x || ''); }
+  function vPlano() {
+    var R = MK.plano(ent()), C = [[.5, 'Teste'], [1, 'Seu plano'], [2, 'Crescer']].map(function (c) { return [c[1], MK.plano(ent(c[0]))]; });
+    return '<div class="card"><h1>Plano de investimento</h1><p class="mini">Mude os campos: a conta refaz na hora.</p><div class="gr"><label>Nome do plano<input data-k="nome" value="' + esc(P.nome) + '"></label>' + campo('verba', 'Verba por mês, com imposto (R$)') + campo('meses', 'Por quantos meses') +
+      '<label>Objetivo<select data-k="obj">' + Object.keys(MK.OBJ).map(function (k) { return '<option value="' + k + '"' + (P.obj === k ? ' selected' : '') + '>' + MK.OBJ[k].n + '</option>'; }).join('') + '</select></label>' + campo('dolar', 'Dólar (R$)') + campo('cliente', 'Cadastros que viram clientes (%)') + campo('valor', 'Valor médio por cliente ao mês (R$)') + '<label>Começa em<input type="date" data-k="ini" value="' + P.ini + '"></label></div></div>' +
+      '<div class="card"><h2>Onde investir a cada mês</h2>' + R.avisos.map(function (a) { return '<div class="av">' + esc(a) + '</div>'; }).join('') + '<div class="rol"><table><thead><tr><th>Canal</th><th>Você paga</th><th>Vira anúncio</th><th>Por dia</th><th>Cliques</th><th>Cadastros</th><th>Custo por cadastro</th></tr></thead><tbody>' +
+      R.linhas.map(function (x) { return '<tr><td><b>' + x.n + '</b><br><span class="mini">' + MK.CANAIS[x.k].quem + '</span></td><td>' + RS(x.pago) + '</td><td>' + RS(x.liq) + '</td><td>' + RS(x.dia) + '</td><td>' + x.cliques + '</td><td>' + N1(x.cad) + '</td><td>' + RS(x.cpa) + '</td></tr>'; }).join('') +
+      '</tbody><tfoot><tr><td>Total do mês</td><td>' + RS(R.pago) + '</td><td>' + RS(R.linhas.reduce(function (s, x) { return s + x.liq; }, 0)) + '</td><td></td><td>' + R.cliques + '</td><td>' + N1(R.cad) + '</td><td>' + RS(R.cpa) + '</td></tr></tfoot></table></div>' +
+      '<div class="num"><div>Investimento total<b>' + RS(R.total) + '</b></div><div>Custo por cliente<b>' + RS(R.custoCli) + '</b></div><div>O cliente se paga em<b>' + (R.meses == null ? '—' : R.meses + (R.meses === 1 ? ' mês' : ' meses')) + '</b></div></div>' +
+      '<div class="av">⚠ São <b>estimativas com hipóteses</b>, não previsão. Depois de 2 semanas, preencha a aba Resultados e o plano passa a usar os seus números. No Instagram e Facebook, parte do que você paga é imposto repassado pela Meta.</div></div>' +
+      '<div class="card"><h2>Três tamanhos de investimento</h2><div class="rol"><table><thead><tr><th>Opção</th><th>Por mês</th><th>Cliques</th><th>Cadastros</th><th>Clientes</th></tr></thead><tbody>' + C.map(function (c) { return '<tr><td><b>' + c[0] + '</b><br><span class="mini">' + c[1].linhas.map(function (x) { return x.n; }).join(', ') + '</span></td><td>' + RS(c[1].pago) + '</td><td>' + c[1].cliques + '</td><td>' + N1(c[1].cad) + '</td><td>' + N1(c[1].cli) + '</td></tr>'; }).join('') + '</tbody></table></div></div>' +
+      '<div class="card"><details><summary><b>Hipóteses de custo e conversão</b></summary><p class="mini">Números de partida, sem fonte de mercado. Troque quando tiver os reais.</p><div class="rol"><table><thead><tr><th>Canal</th><th>Custo por clique (R$)</th><th>Cliques que criam conta (%)</th></tr></thead><tbody>' + Object.keys(P.hip).map(function (k) { return '<tr><td>' + MK.CANAIS[k].n + '</td><td><input data-h="' + k + '.cpc" inputmode="decimal" aria-label="Custo por clique, ' + MK.CANAIS[k].n + '" value="' + String(P.hip[k].cpc).replace('.', ',') + '"></td><td><input data-h="' + k + '.conv" inputmode="decimal" aria-label="Conversão, ' + MK.CANAIS[k].n + '" value="' + String(P.hip[k].conv).replace('.', ',') + '"></td></tr>'; }).join('') + '</tbody></table></div></details></div>' +
+      '<div class="bts"><button class="bt lar" data-a="salvar">💾 Salvar para os administradores</button><button class="bt" data-a="imprimir">🖨 Imprimir ou PDF</button><button class="bt" data-a="novo">＋ Plano novo</button></div><p class="mini" id="msg"></p>';
+  }
+  function data(i) { var p = P.ini.split('-'), d = new Date(+p[0], p[1] - 1, +p[2]); d.setDate(d.getDate() + Math.floor(i / 3) * 7 + [0, 2, 4][i % 3]); return d.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' }); }
+  function texto(p, i) { return p[2] + '\n\n' + p[3] + '\n\n👉 ' + MK.link('/', p[1] === 'LinkedIn' ? 'linkedin' : 'instagram', p[5] || 'marca') + '\n\n#engenhariacivil #' + ({ orcamento: 'orcamentodeobras', drenagem: 'drenagem', pavimento: 'pavimentacao', esgoto: 'saneamento', concreto: 'concretoarmado', googleearth: 'topografia', intertravado: 'pavimentacao', proposta: 'obraspublicas' }[p[5]] || 'obras') + ' #totalcivil'; }
+  function vPosts() { return '<div class="card"><h1>Calendário de 4 semanas</h1><p class="mini">Três posts por semana: segunda, quarta e sexta. Copie o texto, grave a tela e publique. O link já marca de onde veio a visita. No Instagram, ponha o link na bio ou nos Stories.</p>' + POSTS.map(function (p, i) { return (i % 3 ? '' : '<h2 style="margin-top:16px">Semana ' + (i / 3 + 1) + '</h2>') + '<div class="post"><span class="tag">' + data(i) + '</span><span class="tag">' + p[1] + '</span><span class="tag">' + p[0] + '</span><h3>' + esc(p[2]) + '</h3><p>' + esc(p[3]) + '</p><p class="mini">🎬 ' + esc(p[4]) + '</p><button class="bt" data-c="' + i + '">📋 Copiar o texto</button></div>'; }).join('') + '<div class="av">Não poste tela com dado de cliente, processo ou rosto sem autorização. Não envie mensagem em massa para quem não pediu.</div></div>'; }
+  function vReal() {
+    var R = MK.plano(ent()), alvo = R.cpa || 0;
+    return '<div class="card"><h1>Resultados reais</h1><p class="mini">Copie do gerenciador de anúncios. Os cadastros, veja no painel Usuários. Meta deste plano: até ' + RS(R.cpa) + ' por cadastro.</p><div class="rol"><table><thead><tr><th>Canal</th><th>Gasto (R$)</th><th>Cliques</th><th>Cadastros</th><th>Custo por clique</th><th>Custo por cadastro</th></tr></thead><tbody>' +
+      Object.keys(MK.CANAIS).map(function (k) { var r = P.real[k] || {}, a = MK.avalia({ gasto: num(r.gasto), cliques: num(r.cliques), cad: num(r.cad) }, alvo); return '<tr><td><b>' + MK.CANAIS[k].n + '</b><br><span class="' + (a.ok > 0 ? 'bom' : a.ok < 0 ? 'ruim' : 'dica') + '">' + a.t + '</span></td>' + ['gasto', 'cliques', 'cad'].map(function (c) { return '<td><input data-r="' + k + '.' + c + '" inputmode="decimal" aria-label="' + c + ' ' + MK.CANAIS[k].n + '" value="' + esc(r[c] || '') + '"></td>'; }).join('') + '<td>' + RS(a.cpc) + '</td><td>' + RS(a.cpa) + '</td></tr>'; }).join('') + '</tbody></table></div><div class="bts"><button class="bt lar" data-a="usar">Usar estes números no plano</button><button class="bt" data-a="salvar">💾 Salvar</button></div><p class="mini" id="msg"></p></div>';
+  }
+  function vLista() { return '<div class="card"><h1>Planos salvos</h1><p class="mini">Só os administradores veem.</p>' + (L.length ? L.map(function (x, i) { return '<div class="post"><h3>' + esc(x.nome) + '</h3><p class="mini">R$ ' + MK.fmt(MK.cent(x.verba)) + ' por mês · ' + esc(MK.OBJ[x.obj] ? MK.OBJ[x.obj].n : '') + ' · salvo por ' + esc(x.quem || '') + ' em ' + esc(x.em || '') + '</p><button class="bt" data-ab="' + i + '">Abrir</button> <button class="bt" data-ex="' + i + '">🗑 Excluir</button></div>'; }).join('') : '<p>Nenhum plano salvo.</p>') + '<p class="mini" id="msg"></p></div>'; }
+  var V = { plano: ['💰 Plano', vPlano], posts: ['📅 Posts', vPosts], real: ['📈 Resultados', vReal], lista: ['📁 Planos salvos', vLista] };
+  function tela() { $('app').innerHTML = '<div class="abas" role="tablist">' + Object.keys(V).map(function (k) { return '<button role="tab" data-t="' + k + '" aria-selected="' + (k === aba) + '">' + V[k][0] + '</button>'; }).join('') + '</div>' + V[aba][1](); }
+  function msg(t) { var m = $('msg'); if (m) m.textContent = t; }
+  function erroDb(e) { msg(/permission/i.test(String(e && (e.code || e.message))) ? 'O servidor ainda não aceita planos: publique as regras do Firestore. Seu plano continua guardado neste aparelho.' : 'Não consegui falar com o servidor. Seu plano continua guardado neste aparelho.'); }
+  function lista() { return DBX ? DBX.listar().then(function (l) { L = l; }) : Promise.resolve(); }
+  document.addEventListener('change', function (e) {
+    var d = e.target.dataset, x; if (!d) return; var det = document.querySelector('#app details'), ab = det && det.open;
+    if (d.k) P[d.k] = /^(nome|obj|ini)$/.test(d.k) ? (e.target.value || P[d.k]) : (d.k === 'meses' ? Math.max(1, Math.round(num(e.target.value))) : num(e.target.value));
+    else if (d.h) { x = d.h.split('.'); P.hip[x[0]][x[1]] = num(e.target.value); } else if (d.r) { x = d.r.split('.'); (P.real[x[0]] = P.real[x[0]] || {})[x[1]] = e.target.value; } else return;
+    guarda(); var y = scrollY; setTimeout(function () { var f = document.activeElement, s = f && ['k', 'h', 'r'].map(function (q) { return f.dataset && f.dataset[q] ? '[data-' + q + '="' + f.dataset[q] + '"]' : ''; }).join(''); tela(); if (ab) document.querySelector('#app details').open = true; if (s) { var n = document.querySelector(s); if (n) n.focus(); } scrollTo(0, y); }, 0);
+  });
+  $('app').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return; var d = b.dataset;
+    if (d.t) { aba = d.t; tela(); if (aba === 'lista') lista().then(tela, erroDb); }
+    else if (d.c) { var t = texto(POSTS[+d.c], +d.c); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { b.textContent = '✔ Copiado'; }, function () { prompt('Copie o texto:', t); }); }
+    else if (d.ab) { P = Object.assign(novo(), JSON.parse(JSON.stringify(L[+d.ab]))); guarda(); aba = 'plano'; tela(); }
+    else if (d.ex) { if (confirm('Excluir o plano “' + L[+d.ex].nome + '”?')) DBX.excluir(L[+d.ex].id).then(lista).then(tela, erroDb); }
+    else if (d.a === 'imprimir') print();
+    else if (d.a === 'novo') { P = novo(); guarda(); tela(); }
+    else if (d.a === 'usar') { var n = 0; Object.keys(P.real).forEach(function (k) { var r = P.real[k], a = MK.avalia({ gasto: num(r.gasto), cliques: num(r.cliques), cad: num(r.cad) }, 1); if (a.cpc && num(r.cliques) >= 100) { P.hip[k] = { cpc: a.cpc * (MK.CANAIS[k].imposto ? 0.8785 : 1) / 100, conv: a.conv }; P.hip[k].cpc = Math.round(P.hip[k].cpc * 100) / 100; P.hip[k].conv = Math.round(P.hip[k].conv * 10) / 10; n++; } }); guarda(); if (n) { aba = 'plano'; tela(); } msg(n ? 'Plano refeito com ' + n + ' canal(is) real(is).' : 'Preciso de um canal com 100 cliques ou mais.'); }
+    else if (d.a === 'salvar') { guarda(); if (!DBX) { msg('Sem servidor: guardado só neste aparelho.'); return; } msg('Salvando…'); DBX.salvar(P).then(function (id) { P.id = id; guarda(); msg('✔ Salvo. Os outros administradores já podem abrir.'); }, erroDb); }
+  });
+  window.MKT = { entrar: function (db) { DBX = db; $('app').hidden = false; $('trava').style.display = 'none'; tela(); }, estado: function () { return P; } };
+})();
+</script>
+<script type="module">
+const SDK = 'https://www.gstatic.com/firebasejs/12.19.0/', msg = document.getElementById('trava-msg'), bts = document.getElementById('trava-bts');
+const fecha = (t, b) => { document.getElementById('app').hidden = true; document.getElementById('trava').style.display = 'flex'; msg.textContent = t; bts.innerHTML = (b || '') + ' <a href="/">Página principal</a>'; };
+if(window.TC_MKT_TESTE){ window.MKT.entrar(window.TC_MKT_TESTE); }   /* só para teste local */
+else try{
+  const [A, Au, F] = await Promise.all([import(SDK + 'firebase-app.js'), import(SDK + 'firebase-auth.js'), import(SDK + 'firebase-firestore.js')]);
+  const app = A.getApps().length ? A.getApps()[0] : A.initializeApp(window.FIREBASE_CONFIG), auth = Au.getAuth(app), db = F.getFirestore(app);
+  Au.onAuthStateChanged(auth, u => {
+    if(!u) return fecha('Entre com a sua conta de administrador.', '<a href="/?entrar=1&voltar=' + encodeURIComponent('/marketing/') + '">Entrar</a> ·');
+    if(!(window.ADMINS || []).map(x => String(x).toLowerCase()).includes(String(u.email || '').toLowerCase())) return fecha('Esta área é só para os administradores do site.');
+    window.MKT.entrar({
+      listar: async () => (await F.getDocs(F.collection(db, 'marketing'))).docs.map(d => Object.assign(JSON.parse(d.data().dados), {id: d.id, quem: d.data().quem, em: d.data().em})),
+      salvar: async p => { const id = p.id || String(Date.now()); await F.setDoc(F.doc(db, 'marketing', id), {nome: p.nome, dados: JSON.stringify(Object.assign({}, p, {id})), quem: u.email, em: new Date().toLocaleString('pt-BR'), atualizadoEm: F.serverTimestamp()}); return id; },
+      excluir: id => F.deleteDoc(F.doc(db, 'marketing', id))
+    });
+  });
+}catch(e){ fecha('Não foi possível conferir o login (sem internet?). Recarregue a página.'); }
+</script>
+<script src="/assistente.js" data-programa="marketing" data-evento="tela" defer></script>
+</body>
+</html>

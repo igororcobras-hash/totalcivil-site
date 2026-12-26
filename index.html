@@ -281,6 +281,7 @@ footer .wrap{display:flex; justify-content:space-between; gap:12px; flex-wrap:wr
       <span class="quem">Olá, <b id="quem-nome"></b></span>
       <button class="bt" type="button" id="bt-conta">Minha conta</button>
       <button class="bt" type="button" id="bt-vercomo" hidden title="Mostra o site e os programas como um usuário novo os vê, sem criar conta de teste">👁 Ver como usuário</button>
+      <a class="bt" id="bt-marketing" href="/marketing/" hidden>📣 Marketing</a>
       <button class="bt" type="button" id="bt-usuarios" hidden>Usuários <span class="badge-n" id="n-pend" hidden></span></button>
       <button class="bt" type="button" id="bt-sair">Sair</button>
     </div>
@@ -683,18 +684,25 @@ function liberado(u, p){ if(!u) return false; if(u.admin) return true; return !!
 /* Orçamento de Obras V2: mesma liberação do Orçamento de Obras (campo orcamentoAtivo). Quem tem um tem o outro;
    por isso NÃO está em PROGRAMAS (não soma no pacote nem aparece duas vezes no painel Usuários). */
 function cartaoOrcV2(lib){
-  return '<li><article class="card" data-card="orcamento2">' +
+  return '<li><article class="card' + (sel.has('orcamento') ? ' sel' : '') + '" data-card="orcamento">' +
     '<div class="topo-card"><span class="ico" aria-hidden="true"><svg viewBox="0 0 46 46"><rect x="7" y="6" width="32" height="34" rx="3.5"/><path d="M7 16h32M7 27h32M19 16v24"/><path d="M38 3h6M41 0v6"/></svg></span>' +
-      (lib ? '<span class="chip lib">No seu pacote</span>' : '<span class="chip ok">Leve 2, pague 1</span>') + '</div>' +
+      (lib ? '<span class="chip lib">No seu pacote</span>' : '<span class="chip ok">Disponível</span>') + '</div>' +
     '<h3>Orçamento de Obras V2</h3>' +
     '<p>Monte orçamentos de obra de forma rápida e organizada. Tudo em abas com ícones, 9 layouts de construção e bancos EMOP, SINAPI e SCO. Sem retrabalho: recebe o orçamento de todos os programas do site.</p>' +
-    '<div class="preco"><b>Grátis</b> com o Orçamento de Obras</div>' +
-    '<div class="rodape-card"><span class="mini">' + (lib ? 'Liberado para você' : 'Comprando um, você ganha o outro: os dois abrem com a mesma liberação.') + '</span>' +
+    '<div class="preco"><b>2 meses grátis</b> · depois, valor sob proposta</div>' +
+    '<div class="rodape-card">' + (lib ? '<span class="mini">Liberado para você</span>' : '<label class="incluir"><input type="checkbox" data-incluir="orcamento"' + (sel.has('orcamento') ? ' checked' : '') + '> Incluir no pacote</label>') +
       '<span class="botoes-card com-video"><button type="button" class="video-apr" data-video="orcamento2">▶ Vídeo de Apresentação</button><a class="abrir" href="/orcamento2/">Abrir →</a></span></div></article></li>';
 }
+/* VERSOES-ANTIGAS (26/12/2026, pedido do dono): Orçamento V1 e Drenagem V1 saem da vitrine; ficam as V2. Os endereços antigos
+   continuam funcionando. Quem tem SÓ a Drenagem V1 liberada continua vendo o cartão dela, para não perder o acesso aos projetos. */
+function soV1(){ return !!eu && !eu.admin && liberado(eu, porKey('drenagem')) && !liberado(eu, porKey('drenagem2')); }
+const naVitrine = p => p.key !== 'drenagem' || soV1();
+const nomeV = p => p.key === 'orcamento' ? 'Orçamento de Obras V2' : p.nome;
+const urlV = p => p.key === 'orcamento' ? '/orcamento2/' : p.url;
 function renderProgramas(){
-  $('lista-programas').innerHTML = PROGRAMAS.map(p => {
+  $('lista-programas').innerHTML = PROGRAMAS.filter(naVitrine).map(p => {
     const lib = p.disp && liberado(eu, p);
+    if(p.key === 'orcamento') return cartaoOrcV2(lib);
     const precoP = p.preco || PRECO;
     const chip = !p.disp ? '<span class="chip soon">Em breve</span>' : lib ? '<span class="chip lib">No seu pacote</span>' : '<span class="chip ok">Disponível</span>';
     const abrirLink = p.disp ? '<span class="botoes-card' + (p.video ? ' com-video' : '') + '">' +
@@ -707,7 +715,7 @@ function renderProgramas(){
       '<div class="rodape-card">' +
         (lib ? '<span class="mini">Liberado para você</span>' :
          '<label class="incluir"><input type="checkbox" data-incluir="' + p.key + '"' + (sel.has(p.key) ? ' checked' : '') + '> Incluir no pacote</label>') +
-        abrirLink + '</div></article></li>' + (p.key === 'orcamento' ? cartaoOrcV2(lib) : '');
+        abrirLink + '</div></article></li>';
   }).join('') + cartaoLeitorOcr() + cartaoLeitorVoz() + cartaoPonte();
 }
 /* Leitor de Texto (OCR): programa GRÁTIS para quem tem cadastro, publicado dentro do próprio domínio Total Civil.
@@ -875,10 +883,10 @@ function abrirCadastro(teste){
   $('cad-programas').previousElementSibling.textContent = gratis ? 'Programas (todos ficam liberados por 2 meses)' : 'Programas';
   if(logado && eu.indicadoPor) $('cd-indic').value = eu.indicadoPor;
   const pl = document.querySelector('input[name="cd-plano"][value="' + ((eu && eu.plano) || 'mensal') + '"]'); if(pl) pl.checked = true;
-  $('cad-programas').innerHTML = PROGRAMAS.filter(p => !modoTeste || p.disp).map(p => {
+  $('cad-programas').innerHTML = PROGRAMAS.filter(p => (!modoTeste || p.disp) && naVitrine(p)).map(p => {
     const lib = p.disp && liberado(eu, p);
     return '<label class="opcao"><input type="checkbox" value="' + p.key + '"' + (sel.has(p.key) || lib ? ' checked' : '') + (lib ? ' disabled' : '') + '>' +
-      '<span class="nm">' + esc(p.nome) + '</span><span class="vl">' + (lib ? 'já liberado' : p.disp ? (gratis ? 'grátis' : 'pedir') : 'em breve') + '</span></label>';
+      '<span class="nm">' + esc(nomeV(p)) + '</span><span class="vl">' + (lib ? 'já liberado' : p.disp ? (gratis ? 'grátis' : 'pedir') : 'em breve') + '</span></label>';
   }).join('');
   msg('cd-msg', '');
   resumoCadastro();
@@ -1178,7 +1186,7 @@ function aplicarSessao(){
   if(eu){
     $('quem-nome').textContent = String(eu.nome || '').split(' ')[0] || eu.email;
     $('meu-codigo').textContent = codigoDe(eu.uid);
-    $('bt-usuarios').hidden = !eu.admin;
+    $('bt-usuarios').hidden = !eu.admin; $('bt-marketing').hidden = !eu.admin || !listaAdmins().includes(String(eu.email || '').toLowerCase());
     $('bt-vercomo').hidden = !eu.admReal || !eu.admin;
     if(eu.admin) contarPendentes();
   }
@@ -1196,14 +1204,14 @@ $('bt-conta').onclick = () => {
   if(!eu) return;
   $('conta-email').textContent = eu.email;
   const pedidos = Array.isArray(eu.programasPedidos) ? eu.programasPedidos : [];
-  const linhas = PROGRAMAS.map(p => {
+  const linhas = PROGRAMAS.filter(naVitrine).map(p => {
     const lib = liberado(eu, p);
     const st = lib ? '<span class="st ok">Liberado' + (eu.validade && !eu.admin ? ' até ' + fmtData(eu.validade) : '') + '</span>'
       : (eu[p.campo] && eu.vencida) ? '<span class="st warn">Vencido em ' + fmtData(eu.validade) + '</span>'
       : (pedidos.includes(p.key) || (p.solic && eu[p.solic])) ? '<span class="st warn">Aguardando liberação</span>'
       : '<span class="mini">Não contratado</span>';
-    return '<div class="lin" style="align-items:center"><span>' + esc(p.nome) + (p.disp ? '' : ' <span class="tag breve">em breve</span>') + '</span><span style="display:flex;gap:8px;align-items:center">' + st +
-      (lib && p.url ? ' <a class="bt peq" href="' + p.url + '">Abrir</a>' : '') + '</span></div>';
+    return '<div class="lin" style="align-items:center"><span>' + esc(nomeV(p)) + (p.disp ? '' : ' <span class="tag breve">em breve</span>') + '</span><span style="display:flex;gap:8px;align-items:center">' + st +
+      (lib && p.url ? ' <a class="bt peq" href="' + urlV(p) + '">Abrir</a>' : '') + '</span></div>';
   }).join('');
   const kLib = PROGRAMAS.filter(p => p.disp && liberado(eu, p) && !eu.admin).map(p => p.key);
   const kPed = PROGRAMAS.filter(p => p.disp && (liberado(eu, p) || pedidos.includes(p.key) || (p.solic && eu[p.solic]))).map(p => p.key);
@@ -1271,7 +1279,7 @@ $('form-personalizado').addEventListener('submit', async ev => {
 const NOME_TIPO_PR = {pf: 'Pessoa física', empresa: 'Empresa', orgao: 'Órgão público'};
 const NOME_MODO_PR = {usuario: 'Por usuário', grupo: 'Por grupo de trabalho'};
 function prProgs(){
-  $('pr-progs').innerHTML = PROGRAMAS.filter(p => p.disp).map(p => '<label><input type="checkbox" value="' + p.key + '"' + (sel.has(p.key) ? ' checked' : '') + '> ' + esc(p.nome) + '</label>').join('') +
+  $('pr-progs').innerHTML = PROGRAMAS.filter(p => p.disp && naVitrine(p)).map(p => '<label><input type="checkbox" value="' + p.key + '"' + (sel.has(p.key) ? ' checked' : '') + '> ' + esc(nomeV(p)) + '</label>').join('') +
     '<label><input type="checkbox" value="todos" id="pr-todos"> <b>Todos os programas</b></label>';
 }
 prProgs();
