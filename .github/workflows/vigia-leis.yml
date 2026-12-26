@@ -1,0 +1,45 @@
+name: Leis novas (diário, sem IA)
+
+# LEIS-01: uma vez por dia lê a API pública do Senado, separa as normas do nosso assunto e atualiza
+# assistente-base/leis.json (mostrado em "🔄 Atualizações" dos agentes). Nenhuma IA é usada.
+on:
+  schedule:
+    - cron: '41 9 * * *'   # 06:41 de Brasília
+  workflow_dispatch:
+  push:
+    branches: [robo-diario]   # teste: só lê e mostra, não grava
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: vigia-leis
+
+jobs:
+  leis:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: node scripts/leis/teste.mjs
+      - run: node scripts/leis/vigiar.mjs
+      - name: Mostrar (teste)
+        if: github.ref != 'refs/heads/main'
+        run: cat assistente-base/leis.json
+      - name: Gravar no site
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add assistente-base/leis.json
+          if git diff --cached --quiet; then echo "Nada novo."; exit 0; fi
+          git config user.name "Leis novas"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -qm "Leis novas (automático, sem IA)"
+          git pull --rebase -q origin main
+          git push
+          gh workflow run publicar-site.yml --ref main
