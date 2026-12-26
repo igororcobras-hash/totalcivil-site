@@ -25,7 +25,7 @@ const fflate = require('fflate');
 
 const PASTA_DADOS = process.env.BANCOS_PASTA_DADOS || path.join(RAIZ, 'orcamento', 'dados');
 const ARQ_INDICE = path.join(PASTA_DADOS, 'indice.json');
-const UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36';
+const UA = 'TotalCivil-Bancos/1.0 (+https://totalcivil.com.br)';
 const PAGINA_SCO = process.env.SCO_PAGINA_URL || 'https://controladoria.prefeitura.rio/tabelas-do-sistema-de-custos-para-obras-e-servicos-de-engenharia-sco-rio/';
 const ESPERA_MS = +(process.env.BANCOS_ESPERA_MS || 15000);   // pausa entre tentativas (teste usa 0)
 const MODELO_SINAPI = process.env.SINAPI_URL_MODELO || 'https://www.caixa.gov.br/Downloads/sinapi-relatorios-mensais/SINAPI-{AAAA}-{MM}-formato-xlsx.zip';
@@ -79,11 +79,13 @@ async function baixar(url){
       clearTimeout(timer);
       if(r.status === 404) return { status: 404, buf: null };
       const buf = Buffer.from(await r.arrayBuffer());
+      if(r.status === 403 || r.status === 429){ const e = new Error('HTTP ' + r.status + ' em ' + url); e.parar = true; throw e; }   // BANCOS-03: site recusou = só amanhã
       if(!r.ok) throw new Error('HTTP ' + r.status + ' em ' + url);
       return { status: r.status, buf, tipo: r.headers.get('content-type') || '' };
     }catch(e){
       ultimoErro = new Error('não consegui baixar ' + url + ' (tentativa ' + t + ' de 4): ' + (e.name === 'AbortError' ? 'demorou mais de 10 minutos' : (e.cause && (e.cause.code || e.cause.message)) || e.message));
       console.log(ultimoErro.message);
+      if(e.parar) throw ultimoErro;
       await new Promise(res => setTimeout(res, ESPERA_MS * t));
     }
   }

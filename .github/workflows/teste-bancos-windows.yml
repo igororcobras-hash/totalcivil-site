@@ -1,0 +1,45 @@
+name: Testar atualizador do Windows
+on:
+  push:
+    branches: [robo-diario]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TC_RAMO: teste-bancos-windows
+      TC_INDICE: http://127.0.0.1:8099/indice
+      TC_PASTA: C:\tcb
+      TC_SEM_RODAR: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $r = 'repos/${{ github.repository }}/git'
+          gh api -X DELETE "$r/refs/heads/$env:TC_RAMO" 2>$null
+          gh api "$r/refs" -f "ref=refs/heads/$env:TC_RAMO" -f 'sha=${{ github.sha }}' --silent
+          $p = Start-Process node -ArgumentList 'scripts/bancos/windows/servidor-teste.mjs' -PassThru -WindowStyle Hidden; Start-Sleep 3
+          function Roda($m) { $env:TC_SINAPI = "http://127.0.0.1:8099/$m/SINAPI-{M}-formato-xlsx.zip"; $env:TC_SCO = "http://127.0.0.1:8099/$m/sco"; powershell -NoProfile -ExecutionPolicy Bypass -File scripts\bancos\windows\atualizar-bancos.ps1 | Out-Host; $script:cod = $LASTEXITCODE }
+          function Quero($c, $t) { if ($c) { Write-Host "OK  $t" } else { Write-Host "ERRO  $t"; $script:mau = 1 } }
+          "$($PSVersionTable.PSVersion)"
+          Roda 'neg'; Quero ($cod -eq 2) 'site recusando: avisa e nao envia'
+          $n = (Invoke-WebRequest http://127.0.0.1:8099/conta -UseBasicParsing).Content | ConvertFrom-Json
+          Quero ($n.'/neg/SINAPI-2026-11-formato-xlsx.zip' -eq 1 -and $n.'/neg/sco' -eq 1) 'uma tentativa so em cada site'
+          Roda 'ok'; Quero ($cod -eq 0) 'baixa e envia'
+          $l = gh api "$r/trees/$($env:TC_RAMO)?recursive=1" -q '.tree[].path|select(startswith(\"bancos-entrada/\"))'
+          $l
+          Quero (@($l | Where-Object { $_ -like '*SINAPI-2026-11*' }).Count -eq 1) 'SINAPI 11 no GitHub'
+          Quero (@($l | Where-Object { $_ -like '*sco/2026-10/X-*' }).Count -eq 2) 'os 2 do SCO 10 no GitHub'
+          Quero (@($l | Where-Object { $_ -like '*V-COMP*' -or $_ -like '*F-COMP*' }).Count -eq 0) 'mes antigo e mes incompleto ficam fora'
+          Quero ($l -contains 'bancos-entrada/README.md') 'nada foi apagado'
+          $c1 = gh api "$r/ref/heads/$env:TC_RAMO" -q .object.sha
+          Roda 'ok'; $c2 = gh api "$r/ref/heads/$env:TC_RAMO" -q .object.sha; Quero ($c1 -eq $c2) 'segunda vez nao reenvia'
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\bancos\windows\instalar.ps1 | Out-Host
+          $t = Get-ScheduledTask 'Total Civil - SINAPI e SCO' -ErrorAction SilentlyContinue; Quero ($t -and $t.Settings.StartWhenAvailable) 'tarefa diaria criada no Windows'
+          Stop-Process $p.Id; gh api -X DELETE "$r/refs/heads/$env:TC_RAMO"
+          if ($mau) { exit 1 } else { exit 0 }

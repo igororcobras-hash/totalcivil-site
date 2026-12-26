@@ -9,10 +9,10 @@ export const TEMAS = [
   ['Licitação e contratos', /14\.133|licitac|contratac(ao|oes) public|contratos administrativos|pregao|registro de precos|compras publicas|concess(ao|oes) e parcer|parcerias? publico/],
   ['Orçamento de obras e folha', /7\.983|sinapi|custos? de obras|obras e servicos de engenharia|obras publicas|desonerac|contribuicao previdenciaria sobre a receita|14\.973|12\.546|salario.minimo/],
   ['Saneamento e recursos hídricos', /saneamento|esgot|abastecimento de agua|recursos hidricos|drenagem|manejo de aguas pluviais|residuos solidos|lixoes/],
-  ['Engenharia, cidades e trânsito', /\bengenhe|confea|\bcrea\b|parcelamento do solo|regularizacao fundiaria|plano diretor|mobilidade urbana|transito brasileiro|acessibilidade|minha casa|habitacao de interesse|licenciamento ambiental|seguranca de barragens|construcao civil/]
+  ['Engenharia, cidades e trânsito', /\bengenhe|confea|\bcrea\b|parcelamento do solo|regularizacao fundiaria|plano diretor|mobilidade urbana|acessibilidade|minha casa|habitacao de interesse|licenciamento ambiental|seguranca de barragens|construcao civil/]
 ];
 // crédito aberto no orçamento da União, qualificação de projeto etc. não mudam a regra de ninguém
-const RUIDO = /credito (suplementar|especial|extraordinario)|abre ao(s)? orcamento|denomina|dia nacional|utilidade publica, para fins de desapropriacao|qualificacao de (empreend|projeto)|altera o decreto .* que qualifica/;
+const RUIDO = /estrutura regimental|dia mundial|transporte rodoviario|fundo garantidor|credito (suplementar|especial|extraordinario)|abre ao(s)? orcamento|denomina|dia nacional|utilidade publica, para fins de desapropriacao|qualificacao de (empreend|projeto)|altera o decreto .* que qualifica/;
 export function tema(ementa) { const e = sem(ementa); if (RUIDO.test(e)) return null; const t = TEMAS.find(x => x[1].test(e)); return t ? t[0] : null; }
 const iso = d => { const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(d || ''); return m ? m[3] + '-' + m[2] + '-' + m[1] : null; };
 export function filtrar(docs) {
