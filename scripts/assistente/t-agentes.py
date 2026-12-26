@@ -28,6 +28,10 @@ def erro(onde, msg):
     falhas.append(f'{onde}: {msg}'); print(f'  ✗ {onde}: {msg}', flush=True)
 
 
+# resposta simulada no formato da conversa entre agentes (CONVERSA-01)
+EQUIPE = 'CONVERSA:\nAgente de Esgoto: a rede define as quantidades [1].\n**Especialista em Orçamento**: o BDI segue o tipo de obra [4].\n- Agente de Esgoto: concordo.\n**RESPOSTA ÚNICA:**\nFINAL-DA-EQUIPE do teste, com o BDI de redes [4].'
+
+
 def local():
     dres = ARG[ARG.index('--residencial') + 1] if '--residencial' in ARG else None
 
@@ -50,7 +54,7 @@ def local():
                     if 'pollinations' in u:
                         ped.append(r.request.post_data or '')
                         if ia['fora']: return r.abort()
-                        return r.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin': '*'}, body=json.dumps({'choices': [{'message': {'content': 'RESPOSTA-TESTE do agente [1].'}}]}))
+                        return r.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin': '*'}, body=json.dumps({'choices': [{'message': {'content': EQUIPE if 'COMO RESPONDER' in ped[-1] else 'RESPOSTA-TESTE do agente [1].'}}]}))
                     if '/acesso-programa.js' in u: return r.fulfill(body='', content_type='text/javascript')
                     if prog == 'residencial' and u.split('?')[0].endswith('/residencial/index.html'): return r.fulfill(path=str(pathlib.Path(dres) / 'index.html'), content_type='text/html')
                     return r.continue_() if u.startswith(base) else r.abort()
@@ -104,6 +108,19 @@ def local():
                                 t = pergunta('A tensão trativa não atende')
                                 if 'Agente de Esgoto' not in t: erro(onde, 'Maestro não chamou o Agente de Esgoto')
                                 if 'trativa' not in ped[-1].lower().split('pergunta:')[0]: erro(onde, 'base do esgoto não foi junto')
+                            if prog == 'esgoto':
+                                n0 = len(ped); t = pergunta('Qual o BDI para orçar esta rede coletora de esgoto?')
+                                u = ped[n0]
+                                for x in ['COMO RESPONDER', 'do Agente de Esgoto:', 'do Especialista em Orçamento:']:
+                                    if x not in u: erro(onde, 'conversa: faltou no pedido "' + x + '"')
+                                for x in ['Resposta única da equipe', 'FINAL-DA-EQUIPE', 'Conversa da equipe (3)']:
+                                    if x not in t: erro(onde, 'conversa: faltou na tela "' + x + '"')
+                                if len(ped) - n0 > 2: erro(onde, 'conversa gastou mais de 2 chamadas de IA')
+                                t = pergunta('Qual a melhor declividade para o coletor?')
+                                pg.evaluate("()=>{var b=document.querySelectorAll('.tca-op');if(b.length)b[b.length-1].click()}")
+                                ia['fora'] = True; t = pergunta('Devo usar tubo de PVC ou de concreto no orçamento do coletor de esgoto?')
+                                if 'Nenhuma IA respondeu' not in t: erro(onde, 'conversa sem IA: ' + t[:90])
+                                ia['fora'] = False
                     if errs: erro(onde, 'erro de página: ' + '; '.join(errs[:3]))
                 except Exception as e:
                     erro(onde, str(e).split('\n')[0][:200])
