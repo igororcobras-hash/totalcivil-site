@@ -271,6 +271,16 @@
   }
   /* ABERTURA-01: situação real das atualizações, lida do próprio site (sem IA) */
   function dataBr(d) { return String(d || '').split('-').reverse().join('/'); }
+  /* BANCOS-04: o administrador traz o mês que falta pelo navegador (celular, tablet, Mac ou PC); quem confere e grava é a rotina do GitHub */
+  function ehAdm() {
+    if (window.TC_VER_COMO_USUARIO) return false;
+    var c = window.__tcNuvem, e = c && c.eu; return !!((window.TC_USUARIO && window.TC_USUARIO.admin) || (e && e.admin));
+  }
+  function trazer(nome, mes, baixar, texto, pasta) {
+    function a(u, x) { return '<a class="tca-bx" href="' + u + '" target="_blank" rel="noopener">' + x + '</a>'; }
+    return '<div class="tca-tz"><b>Trazer ' + nome + ' ' + dataBr(mes) + ' pelo navegador</b><br>' + a(baixar, '⬇ 1. Baixar') + ' ' + a('https://github.com/igororcobras-hash/totalcivil-site/upload/main/bancos-entrada/' + pasta, '⬆ 2. Enviar') +
+      '<div class="tca-rod">' + texto + ' Não abra o .zip. No GitHub, escolha o arquivo e toque em “Commit changes”.</div></div>';
+  }
   function bancosHtml() {
     if (!/^(orcamento2?|drenagem2?|esgoto|pavimento|intertravado|concreto)$/.test(PROG)) return Promise.resolve('');
     return fetch('/orcamento/dados/indice.json', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (J) {
@@ -279,7 +289,9 @@
       /* a SINAPI do mês anterior sai por volta do dia 15; o SCO, cerca de dois meses depois */
       function espera(m) { var d = new Date(h.getFullYear(), h.getMonth() - m - (h.getDate() < 15 ? 1 : 0), 1); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2); }
       function lin(nome, u, e) { return '<li>' + nome + ': <b>' + (u ? dataBr(u) : 'nenhum mês') + '</b>' + (u && u < e ? ' (o mês ' + dataBr(e) + ' ainda não entrou no site)' : ' ✔') + '</li>'; }
-      return '<b>Bancos de preços no site</b><ul class="tca-nv">' + lin('SINAPI RJ', ult('sinapi'), espera(1)) + lin('SCO-Rio', ult('sco'), espera(2)) + '<li>EMOP: vale o mês que você importou no Orçamento</li></ul>';
+      return '<b>Bancos de preços no site</b><ul class="tca-nv">' + lin('SINAPI RJ', ult('sinapi'), espera(1)) + lin('SCO-Rio', ult('sco'), espera(2)) + '<li>EMOP: vale o mês que você importou no Orçamento</li></ul>' + (!ehAdm() ? '' :
+        (ult('sinapi') < espera(1) ? trazer('SINAPI', espera(1), 'https://www.caixa.gov.br/Downloads/sinapi-relatorios-mensais/SINAPI-' + espera(1) + '-formato-xlsx.zip', 'É 1 arquivo .zip da Caixa.', 'sinapi') : '') +
+        (ult('sco') < espera(2) ? trazer('SCO-Rio', espera(2), 'https://controladoria.prefeitura.rio/tabelas-do-sistema-de-custos-para-obras-e-servicos-de-engenharia-sco-rio/', 'Na página da Prefeitura, baixe os 2 .zip “Excel” do mês (O = onerado, D = desonerado) e envie os 2 juntos.', 'sco') : ''));
     }).catch(function () { return '<b>Bancos de preços:</b> não consegui consultar agora (sem internet?).<br>'; });
   }
   /* LEIS-01: normas federais novas, lidas todo dia por um robô sem IA (scripts/leis/vigiar.mjs) */
@@ -908,7 +920,7 @@
       '.tca-at{display:flex;flex-wrap:wrap;gap:4px;padding:6px 10px;border-bottom:1px solid #eee}.tca-at button{font-size:11px;border:1px solid #1a2a44;color:#1a2a44;background:#f4f6fa;border-radius:12px;padding:2px 8px;cursor:pointer}' +
       '.tca-fon{margin-top:6px;font-size:12px}.tca-fon summary{cursor:pointer;color:#445}.tca-fon div{margin:6px 0;padding:6px;background:#fff;border:1px solid #e4e7ec;border-radius:6px}.tca-aviso{font-size:12px;color:#8a4b00;margin-bottom:6px}' +
       '.tca-mae{font-size:12px;background:#e8eef8;border-radius:6px;padding:4px 8px;margin-bottom:6px}#tca .tca-ql{margin:6px 0;padding:0;list-style:none}.tca-ql li{margin-top:6px}.tca-ql li.q{margin:0;font-size:12px;color:#445}#tca a{color:#1d4ed8}' +
-      '.tca-nv{margin:4px 0 8px;padding-left:18px}.tca-nv li{margin:2px 0}.tca-sug{display:flex;flex-direction:column;gap:6px;margin-top:6px}.tca-sug button{text-align:left;font:600 13px/1.35 system-ui,sans-serif;min-height:40px;padding:8px 10px;border:1px solid #b8410e;color:#8f3209;background:#fff;border-radius:10px;cursor:pointer}' +
+      '.tca-tz{margin:8px 0;padding:8px;border:1px solid #c2410c;border-radius:10px;background:#fff}#tca a.tca-bx{display:inline-block;margin:6px 4px 2px 0;padding:8px 12px;border-radius:8px;background:#c2410c;color:#fff;text-decoration:none;font-weight:700}.tca-nv{margin:4px 0 8px;padding-left:18px}.tca-nv li{margin:2px 0}.tca-sug{display:flex;flex-direction:column;gap:6px;margin-top:6px}.tca-sug button{text-align:left;font:600 13px/1.35 system-ui,sans-serif;min-height:40px;padding:8px 10px;border:1px solid #b8410e;color:#8f3209;background:#fff;border-radius:10px;cursor:pointer}' +
       '.tca-cit{margin-top:6px;font-size:12px}.tca-cit .ok{color:#166534}.tca-cit .nao{color:#9a3412;font-weight:600}' +
       '#tca.tca-larga{width:min(520px,calc(100vw - 32px));height:min(640px,78vh)}' +
       '.tca-calc{max-width:100%}.tca-calc select{width:100%;margin:6px 0;padding:6px;font:inherit;border:1px solid #bbc;border-radius:6px;background:#fff;color:#1a2130}.tca-calc i{display:block;font-size:12px;color:#445;margin:2px 0 6px}' +
