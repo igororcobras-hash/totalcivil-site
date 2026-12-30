@@ -18532,5 +18532,195 @@ body:not([data-v2tema="site"]) .v2-marca{background:color-mix(in srgb,var(--v2-h
 })();
 </script>
 <!-- FIM PATCH ORC-BDI-RODAPE -->
+<!-- PATCH ORC-BANCOS-MESES (30/12/2026): o "📅 Mês" da SINAPI e do SCO mostra só MESES DE REFERÊNCIA (quem tem banco é a
+     SINAPI, o SCO e a EMOP; o programa só usa os bancos deles): sem "Arquivo que eu importei" e sem "Banco do programa".
+     Cada mês importado fica SALVO neste navegador (vários meses, nada é apagado) e entra na lista pelo mês.
+     Importado pelo ADMINISTRADOR: a SINAPI já ia para a nuvem (ORC-SINAPI-NUVEM); agora o SCO também vai
+     (bancosEntrada/sco-AAAA-MM, arquivos originais) e a rotina "Bancos da nuvem" confere e grava para todos. -->
+<script>
+(function(){
+  var DBN = 'tc-bancos-meses', ST = 'meses';
+  function abrir(){ return new Promise(function(ok, ko){ var r = indexedDB.open(DBN, 1); r.onupgradeneeded = function(){ r.result.createObjectStore(ST, { keyPath: 'id' }); }; r.onsuccess = function(){ ok(r.result); }; r.onerror = function(){ ko(r.error); }; }); }
+  async function tx(modo, fn){ var db = await abrir(); return new Promise(function(ok, ko){ var t = db.transaction(ST, modo), q = fn(t.objectStore(ST)); t.oncomplete = function(){ db.close(); ok(q ? q.result : undefined); }; t.onerror = function(){ db.close(); ko(t.error); }; }); }
+  function pegar(id){ return tx('readonly', function(s){ return s.get(id); }); }
+  function gravar(v){ return tx('readwrite', function(s){ return s.put(v); }); }
+  async function listar(tipo){
+    var ids = await tx('readonly', function(s){ return s.getAllKeys(); }) || [];
+    return ids.filter(function(k){ return String(k).indexOf(tipo + '|') === 0; }).map(function(k){ return String(k).slice(tipo.length + 1); }).sort().reverse();
+  }
+  function semAc(s){ return String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+  var MESES = ['janeiro','fevereiro','marco','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+  function refDe(v){
+    if(v == null || v === '') return '';
+    if(typeof v === 'number' && v > 20000 && v < 80000){ var d = new Date(Math.round((v - 25569) * 86400000)); return d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2); }
+    var s = semAc(v), m = /(\d{1,2})\s*[\/\-.]\s*(20\d{2})/.exec(s);
+    if(m && +m[1] >= 1 && +m[1] <= 12) return m[2] + '-' + ('0' + m[1]).slice(-2);
+    m = /(20\d{2})\s*[-\/]\s*(\d{1,2})\b/.exec(s);
+    if(m && +m[2] >= 1 && +m[2] <= 12) return m[1] + '-' + ('0' + m[2]).slice(-2);
+    for(var i = 0; i < 12; i++){ var r = new RegExp(MESES[i] + '\\s*(?:/|de|-)?\\s*(20\\d{2})').exec(s); if(r) return r[1] + '-' + ('0' + (i + 1)).slice(-2); }
+    return '';
+  }
+  function rotulo(ref){ return ref ? ref.slice(5, 7) + '/' + ref.slice(0, 4) : '?'; }
+  function souAdm(){
+    var c = window.__tcNuvem;
+    return !!(c && c.eu && !window.TC_VER_COMO_USUARIO && typeof ADMINS !== 'undefined' && ADMINS.indexOf(String(c.eu.email || '').toLowerCase()) >= 0);
+  }
+  var CH = { sinapi: 'schueler_mes_sinapi_v1', sco: 'schueler_mes_sco_v1' };
+  function escolhe(tipo, v){ try{ localStorage.setItem(CH[tipo], v); }catch(e){} }
+  // escolhas antigas ("Arquivo que eu importei" / "Banco do programa") viram "Sempre o mais recente"
+  ['sinapi', 'sco'].forEach(function(tipo){ try{ var v = localStorage.getItem(CH[tipo]); if(!v || v === 'importado' || v === 'embutido') escolhe(tipo, 'ultimo'); }catch(e){} });
+
+  /* ---------- 1. arquivos do SCO escolhidos (para descobrir o mês e mandar os originais à nuvem) ---------- */
+  var scoArqs = {};
+  document.addEventListener('change', function(e){
+    if(e.target && e.target.id === 'fileScoXLSX' && e.target.files) Array.prototype.forEach.call(e.target.files, function(f){ scoArqs[f.name] = f; });
+  }, true);
+  async function refSco(){
+    var cont = {};
+    for(var n in scoArqs){
+      if(!/\.xlsx?$/i.test(n) || typeof XLSX === 'undefined') continue;
+      try{
+        var wb = XLSX.read(await scoArqs[n].arrayBuffer(), { type: 'array', sheetRows: 8 });
+        var rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' }).slice(0, 6);
+        var topo = rows.map(function(r){ return (r || []).join(' '); }).join(' ');
+        var t = (/refer[êe]ncia\s*:?\s*([^\s;|]+(?:\s+de\s+\d{4})?)/i.exec(topo) || [])[1];
+        var r = t ? refDe(t) : '';
+        if(r) cont[r] = (cont[r] || 0) + 1;
+      }catch(err){}
+    }
+    return Object.keys(cont).sort(function(a, b){ return cont[b] - cont[a]; })[0] || '';
+  }
+
+  /* ---------- 2. guardar cada importação pelo mês (e passar a usar esse mês) ---------- */
+  var visto = { sinapi: '', sco: '' };
+  async function capturar(){
+    try{
+      var ms = window._sinapiImportMeta;
+      if(ms && ms.origem === 'importado' && ms.importadoEm && visto.sinapi !== ms.importadoEm && (window.SINAPI_INSUMOS || []).length){
+        visto.sinapi = ms.importadoEm;
+        var ref = ms.ref || refDe(ms.referencia || ms.competencia);
+        if(ref){
+          var id = 'sinapi|' + ref, ja = await pegar(id);
+          if(!ja || ja.em !== ms.importadoEm){
+            await gravar({ id: id, tipo: 'sinapi', ref: ref, em: ms.importadoEm, meta: ms, dados: { insumos: window.SINAPI_INSUMOS, composicoes: window.SINAPI_COMPOSICOES || [], compMap: window.SINAPI_COMP_MAP || {} } });
+            escolhe('sinapi', 'imp:' + ref);
+          }
+          if(window.BancoMensal) window.BancoMensal.atualizarSeletor('sinapi');
+        }
+      }
+      var mc = window._scoImportMeta;
+      if(mc && mc.origem === 'importado' && mc.importadoEm && visto.sco !== mc.importadoEm && (window.SCO_ITENS || []).length){
+        visto.sco = mc.importadoEm;
+        var refc = mc.ref || await refSco();
+        if(refc){
+          mc.ref = refc; mc.referencia = rotulo(refc); mc.competencia = rotulo(refc);
+          var idc = 'sco|' + refc, jac = await pegar(idc);
+          if(!jac || jac.em !== mc.importadoEm){
+            await gravar({ id: idc, tipo: 'sco', ref: refc, em: mc.importadoEm, meta: mc, dados: { itens: window.SCO_ITENS, insumos: window.SCO_INSUMOS || [], compMap: window.SCO_COMP_MAP || {} } });
+            escolhe('sco', 'imp:' + refc);
+            if(souAdm() && Object.keys(scoArqs).length) enviarSco(refc);
+          }
+          if(window.BancoMensal) window.BancoMensal.atualizarSeletor('sco');
+        }
+      }
+    }catch(err){ console.warn('[BANCOS-MESES] guardar importação', err); }
+  }
+  setInterval(capturar, 3000);
+
+  /* ---------- 3. menu "📅 Mês": só meses de referência ---------- */
+  function ligar(){
+    var BM = window.BancoMensal;
+    if(!BM || BM.__meses) return !!BM;
+    BM.__meses = true;
+    var aplicar0 = BM.aplicar, escolher0 = BM.escolher;
+    async function meses(tipo){
+      var ind = await BM.indice(), site = (ind && ind[tipo] || []).map(function(x){ return x.ref; });
+      var meus = (await listar(tipo)).filter(function(r){ return site.indexOf(r) < 0; });
+      var todos = site.map(function(r){ return { ref: r, val: r }; }).concat(meus.map(function(r){ return { ref: r, val: 'imp:' + r }; }));
+      todos.sort(function(a, b){ return b.ref.localeCompare(a.ref); });
+      return { todos: todos, site: site };
+    }
+    BM.atualizarSeletor = async function(tipo){
+      var sel = document.getElementById(tipo === 'sinapi' ? 'selMesSinapi' : 'selMesSco'); if(!sel) return;
+      try{
+        var m = await meses(tipo), esc = BM.escolha(tipo) || 'ultimo';
+        if(esc.indexOf('imp:') === 0 && m.site.indexOf(esc.slice(4)) >= 0) esc = esc.slice(4);
+        if(esc === 'importado' || esc === 'embutido') esc = 'ultimo';
+        var op = [];
+        if(m.todos.length) op.push(['ultimo', 'Sempre o mais recente (' + rotulo(m.todos[0].ref) + ')']);
+        m.todos.forEach(function(x){ op.push([x.val, rotulo(x.ref)]); });
+        if(!op.length) op.push(['ultimo', 'Sem internet: nenhum mês disponível']);
+        sel.innerHTML = op.map(function(o){ return '<option value="' + o[0] + '"' + (o[0] === esc ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('');
+        sel.title = 'Meses de referência da ' + (tipo === 'sinapi' ? 'SINAPI (Caixa)' : 'SCO-Rio (Prefeitura do Rio)') + '. O mês que você importa fica salvo aqui; importado por um administrador entra para todos os usuários.';
+      }catch(err){ console.warn('[BANCOS-MESES] menu', err); }
+    };
+    async function aplicarMeu(tipo, ref){
+      var x = await pegar(tipo + '|' + ref); if(!x) return false;
+      var prefixo = tipo === 'sinapi' ? 'SC-' : 'SCO-', novo = x.dados.compMap || {};
+      if(typeof COMP_MAP !== 'undefined') Object.keys(COMP_MAP).forEach(function(k){ if(k.indexOf(prefixo) === 0 && !novo[k]) delete COMP_MAP[k]; });
+      var meta = Object.assign({}, x.meta, { origem: 'importado', ref: ref, referencia: rotulo(ref), competencia: rotulo(ref) });
+      visto[tipo] = meta.importadoEm;
+      if(tipo === 'sinapi') await window._aplicarDadosSinapi(x.dados.insumos, x.dados.composicoes, novo, meta);
+      else await window._aplicarDadosSco(x.dados.itens, x.dados.insumos, novo, meta);
+      return true;
+    }
+    BM.aplicar = async function(tipo, ref){
+      if(ref && String(ref).indexOf('imp:') === 0){
+        var r = String(ref).slice(4);
+        try{ var ind = await BM.indice(); if(ind && (ind[tipo] || []).some(function(x){ return x.ref === r; })) return aplicar0.call(this, tipo, r); }catch(e){}
+        return aplicarMeu(tipo, r);
+      }
+      if(!ref || ref === 'ultimo'){
+        try{ var m = await meses(tipo); if(m.todos.length && m.todos[0].val.indexOf('imp:') === 0) return aplicarMeu(tipo, m.todos[0].ref); }catch(err){}
+      }
+      return aplicar0.apply(this, arguments);
+    };
+    BM.escolher = async function(tipo, valor){
+      if(valor && valor.indexOf('imp:') === 0){ BM.salvarEscolha(tipo, valor); await BM.aplicar(tipo, valor); return BM.atualizarSeletor(tipo); }
+      await escolher0.apply(this, arguments);
+      return BM.atualizarSeletor(tipo);
+    };
+    return true;
+  }
+  if(!ligar()){ var tl = setInterval(function(){ if(ligar()) clearInterval(tl); }, 300); }
+
+  /* ---------- 4. SCO do administrador -> nuvem (a rotina "Bancos da nuvem" confere e grava para todos) ---------- */
+  var PARTE = 700000;
+  function b64(u8){ var s = '', k = 0x8000; for(var i = 0; i < u8.length; i += k) s += String.fromCharCode.apply(null, u8.subarray(i, i + k)); return btoa(s); }
+  function linha(t, tipo){
+    var el = document.getElementById('statusImportSco'); if(!el) return;
+    var d = document.getElementById('scoNuvem');
+    if(!d){ d = document.createElement('div'); d.id = 'scoNuvem'; d.style.cssText = 'margin-top:6px;padding:6px;border-radius:6px;white-space:normal'; el.appendChild(d); }
+    d.style.background = tipo === 'erro' ? '#fee2e2' : (tipo === 'ok' ? '#dcfce7' : '#ede9fe'); d.style.color = tipo === 'erro' ? '#991b1b' : (tipo === 'ok' ? '#14532d' : '#3b0764');
+    d.textContent = t;
+  }
+  async function enviarSco(ref){
+    var c = window.__tcNuvem;
+    if(!c || !c.fb || !c.fb.fs || !window.CompressionStream){ linha('⚠ Sem conexão com a nuvem: o SCO ' + rotulo(ref) + ' ficou salvo só neste navegador.', 'erro'); return; }
+    var fs = c.fb.fs, db = c.fb.d, id = 'sco-' + ref;
+    try{
+      var ind = window.BancoMensal && await window.BancoMensal.indice();
+      if(ind && (ind.sco || []).some(function(x){ return x.ref === ref; })){ linha('☁️ O SCO ' + rotulo(ref) + ' já está no site para todos.', 'ok'); return; }
+      var r0 = await fs.getDoc(fs.doc(db, 'bancosEntrada', id));
+      if(r0.exists() && (r0.data() || {}).estado === 'completo'){ linha('☁️ O SCO ' + rotulo(ref) + ' já foi enviado e está na fila: em até 1 hora entra no "📅 Mês" de todos.', 'ok'); return; }
+      linha('☁️ Enviando o SCO ' + rotulo(ref) + ' ao site para todos os usuários...');
+      var arqs = [];
+      for(var n in scoArqs) arqs.push({ nome: n, b64: b64(new Uint8Array(await scoArqs[n].arrayBuffer())) });
+      var gz = new Uint8Array(await new Response(new Blob([JSON.stringify({ tipo: 'sco', ref: ref, arquivos: arqs })]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+      var txt = b64(gz), np = Math.ceil(txt.length / PARTE), col = fs.collection(db, 'bancosEntrada', id, 'partes');
+      for(var i = 0; i < np; i++){
+        await fs.setDoc(fs.doc(col, 'p' + ('00' + i).slice(-3)), { i: i, dados: txt.slice(i * PARTE, (i + 1) * PARTE) });
+        linha('☁️ Enviando o SCO ' + rotulo(ref) + ' ao site: parte ' + (i + 1) + ' de ' + np + '...');
+      }
+      await fs.setDoc(fs.doc(db, 'bancosEntrada', id), { tipo: 'sco', ref: ref, partes: np, tamanho: txt.length, estado: 'completo',
+        arquivos: arqs.map(function(a){ return a.nome; }), itens: (window.SCO_ITENS || []).length, insumos: (window.SCO_INSUMOS || []).length,
+        enviadoEm: new Date().toISOString(), enviadoPor: String(c.eu.email || '') });
+      linha('✅ SCO ' + rotulo(ref) + ' enviado ao site. Já vale neste navegador; para os outros usuários entra no "📅 Mês" em até 1 hora, depois da conferência automática.', 'ok');
+    }catch(err){ console.error(err); linha('⚠ Não consegui enviar o SCO à nuvem (' + (err && err.message || err) + '). Ele ficou salvo neste navegador.', 'erro'); }
+  }
+  window.__bancosMeses = { listar: listar, pegar: pegar, refSco: refSco, enviarSco: enviarSco, capturar: capturar, refDe: refDe };
+})();
+</script>
+<!-- FIM PATCH ORC-BANCOS-MESES -->
 </body>
 </html>
