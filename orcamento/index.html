@@ -16316,5 +16316,124 @@ setInterval(function(){ try{ garantirBtnInstr(); }catch(e){} }, 1200);
 <script src="/assistente.js" data-programa="orcamento" data-base="orcamento" data-titulo="Especialista em Orçamento" data-evento="tc-orc-pronto" defer></script>
 <!-- ESP-V1:FIM -->
 <script src="/estado-pagina.js"></script>
+<!-- ==================== PATCH ORC-ONERA-03 (30/12/2026): ESPELHO ONERADO x DESONERADO SEMPRE PROCURA O PAR DA EMOP ====================
+     Problema: o espelho saía com o MESMO valor (145 itens "sem par") em orçamento EMOP com mão de obra.
+     Causa: o par EMOP (-0 <-> -A, -1 <-> -B ...) era procurado só no catálogo da FONTE escolhida na pesquisa.
+     Com a fonte em "Somente SINAPI" ou "Somente SCO", ou com a EMOP ainda não carregada / carregada só com os
+     itens do orçamento (backup), nenhum par era achado e o programa dizia "As duas opções resultam no mesmo valor".
+     Agora:
+       1) o espelho procura o par em TODA a EMOP carregada neste navegador, seja qual for a fonte escolhida,
+          além de SINAPI e SCO;
+       2) se faltar par e a conta for de administrador, lê a lista de serviços (DIPR) do mês da EMOP na nuvem
+          (data-base do orçamento; se não houver, o mês mais recente) sem trocar a EMOP carregada;
+       3) se ainda faltar par de item EMOP, a janela NÃO diz mais "mesmo valor": avisa que a comparação está
+          incompleta e o que fazer. Bloco novo; não altera as funções existentes. -->
+<script>
+(function(){
+  var ADMS = ['wfajardoeng@gmail.com', 'igororcobras@gmail.com'];
+  function souAdm(){
+    var c = window.__tcNuvem;
+    return !!(c && c.fb && c.eu && !window.TC_VER_COMO_USUARIO && ADMS.indexOf(String(c.eu.email || '').toLowerCase()) >= 0);
+  }
+  function pad(n){ return ('000' + n).slice(-4); }
+  function rot(m){ return m ? m.slice(4, 6) + '/' + m.slice(0, 4) : '?'; }
+  function ehEmop(cod){ return /^\d{2}\.\d{3}\.\d{4}-[0-4A-E]$/i.test(String(cod || '').trim()); }
+  function parDe(cod){
+    var s = String(cod || '').trim().toUpperCase(), c = s.charAt(s.length - 1), b = s.slice(0, -1);
+    var i = '01234'.indexOf(c); if(i >= 0) return b + 'ABCDE'.charAt(i);
+    i = 'ABCDE'.indexOf(c); if(i >= 0) return b + '01234'.charAt(i);
+    return null;
+  }
+  function baseEmopLocal(){
+    try{ if(typeof _scoBaseEmop === 'function') return _scoBaseEmop(); }catch(e){}
+    var all = []; try{ all = all.concat(catalog || []); (extraDBs || []).forEach(function(d){ all = all.concat(d.items || []); }); }catch(e){}
+    return all;
+  }
+  var cacheNuvem = {};   /* mês -> lista DIPR */
+  window.__esp03Nuvem = cacheNuvem;
+  async function diprDaNuvem(){
+    var c = window.__tcNuvem, fs = c.fb.fs, d = c.fb.d;
+    var mes = '';
+    var mt = window._emopImportMeta; if(mt && mt.mes) mes = mt.mes;
+    var db = /^(\d{2})\/(\d{4})$/.exec(String((document.getElementById('dataBaseEMOP') || {}).value || '').trim());
+    if(db) mes = db[2] + db[1];
+    var meta = null;
+    if(mes){ var s = await fs.getDoc(fs.doc(d, 'emopMeses', mes)); if(s.exists()) meta = s.data(); }
+    if(!meta){
+      var M = window.__emopMeses; if(!M || !M.listarMeses) return null;
+      var lista = await M.listarMeses(); if(!lista.length) return null;
+      mes = lista[0].mes; meta = lista[0];
+    }
+    if(cacheNuvem[mes]) return { mes: mes, dipr: cacheNuvem[mes] };
+    var col = fs.collection(d, 'emopMeses', mes, 'partes'), dipr = [];
+    for(var i = 0; i < (meta.nDipr || 0); i++){
+      var x = await fs.getDoc(fs.doc(col, 'dipr_' + pad(i)));
+      if(x.exists()) dipr = dipr.concat(JSON.parse(x.data().dados));
+    }
+    cacheNuvem[mes] = dipr;
+    return { mes: mes, dipr: dipr };
+  }
+  function catalogoCompleto(extra){
+    var lista = [].concat(baseEmopLocal(), extra || [],
+      Array.isArray(window.SINAPI_COMPOSICOES) ? window.SINAPI_COMPOSICOES : [], Array.isArray(window.SINAPI_INSUMOS) ? window.SINAPI_INSUMOS : [],
+      Array.isArray(window.SCO_ITENS) ? window.SCO_ITENS : [], Array.isArray(window.SCO_INSUMOS) ? window.SCO_INSUMOS : []);
+    var vistos = new Map();
+    lista.forEach(function(it){ if(it && it.CODIGO !== undefined && it.CODIGO !== null){ var k = String(it.CODIGO).trim(); if(!vistos.has(k)) vistos.set(k, it); } });
+    return Array.from(vistos.values());
+  }
+  function faltando(cat){
+    var tem = new Set(cat.map(function(it){ return String(it.CODIGO).trim().toUpperCase(); }));
+    return (orc || []).filter(function(l){ return l && l.tipo === 'ITEM' && ehEmop(l.codigo) && !tem.has(parDe(l.codigo)); }).map(function(l){ return String(l.codigo).trim(); });
+  }
+
+  var _ant = window.compararOnerado;
+  if(typeof _ant !== 'function') return;
+  var rodando = false;
+  window.compararOnerado = async function(){
+    if(rodando) return;
+    rodando = true;
+    var btn = document.getElementById('btnCompararOnera'), txt = btn ? btn.textContent : '';
+    var extra = [], mesNuvem = '', erroNuvem = '';
+    try{
+      var cat = catalogoCompleto([]);
+      var falta = faltando(cat);
+      if(falta.length && souAdm()){
+        if(btn){ btn.disabled = true; btn.textContent = '⏳ Buscando EMOP na nuvem...'; }
+        try{ var r = await diprDaNuvem(); if(r){ extra = r.dipr; mesNuvem = r.mes; } }
+        catch(e){ erroNuvem = (e && (e.code || e.message)) || String(e); console.error('[ORC-ONERA-03]', e); }
+        cat = catalogoCompleto(extra);
+        falta = faltando(cat);
+      }
+      var orig = window.getFullCatalog;
+      window.getFullCatalog = function(){ return cat; };
+      var res;
+      try{ res = _ant.apply(this, arguments); }
+      finally{ window.getFullCatalog = orig; }
+      /* janela: nunca dizer "mesmo valor" se faltou par de item EMOP */
+      var m = document.getElementById('modalCompara');
+      if(m){
+        var aviso = '';
+        if(mesNuvem && extra.length) aviso += '<div style="margin-top:8px;font-size:9px;color:#1e40af;background:#eff6ff;border:1px solid #93c5fd;border-radius:8px;padding:6px">☁️ Pares da EMOP procurados também na EMOP ' + rot(mesNuvem) + ' da nuvem (só administradores).</div>';
+        if(falta.length){
+          var caixas = m.querySelectorAll('div');
+          for(var i = 0; i < caixas.length; i++){
+            if(caixas[i].children.length === 0 && /As duas opções resultam no mesmo valor/.test(caixas[i].textContent)){
+              caixas[i].innerHTML = '⚠ Comparação INCOMPLETA: ' + falta.length + ' item(ns) EMOP sem o par do outro regime no banco carregado — o valor do espelho não é confiável.';
+              caixas[i].style.background = '#fef2f2'; caixas[i].style.borderColor = '#ef4444'; caixas[i].style.color = '#991b1b';
+            }
+          }
+          aviso += '<div style="margin-top:8px;font-size:10px;color:#991b1b;background:#fef2f2;border:1px solid #fca5a5;border-radius:8px;padding:8px"><b>Como resolver:</b> carregue a EMOP completa do mês (🗂️ Atualizar EMOP com DIPR, COMP, MAT e REUT' + (souAdm() ? ', ou 📅 Mês da EMOP na nuvem' : '') + ') e clique de novo em Comparar. A EMOP tem os dois códigos de cada serviço (final 0 ↔ A, 1 ↔ B, 2 ↔ C, 3 ↔ D, 4 ↔ E).' + (erroNuvem ? '<br>Não foi possível ler a EMOP da nuvem: ' + erroNuvem : '') + '</div>';
+        }
+        if(aviso){ var h = m.querySelector('h3'); var alvo = h && h.parentNode; var bts = alvo && alvo.querySelector('button'); var linhaBts = bts && bts.parentNode; if(linhaBts) linhaBts.insertAdjacentHTML('beforebegin', aviso); }
+      }
+      return res;
+    }finally{
+      rodando = false;
+      if(btn){ btn.disabled = false; btn.textContent = txt; }
+    }
+  };
+})();
+</script>
+<!-- FIM PATCH ORC-ONERA-03 -->
 </body>
 </html>
