@@ -1,0 +1,72 @@
+name: Bancos da nuvem (SINAPI lida no Orçamento)
+
+# ORC-SINAPI-NUVEM (30/12/2026): a Caixa recusa os computadores do GitHub, mas entrega o .zip ao navegador
+# do administrador. O Orçamento abre o .zip, lê a planilha e manda o banco já lido para a nuvem
+# (Firestore bancosEntrada). Esta rotina, a cada hora, pega o que está na fila, confere com as MESMAS
+# regras da rotina mensal (scripts/bancos/atualizar.mjs) e grava em orcamento/dados/. Sem nada na fila,
+# termina em poucos segundos.
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: bancos-mensais
+  cancel-in-progress: false
+
+jobs:
+  nuvem:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Ver a fila na nuvem
+        id: fila
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then echo "Sem o segredo FIREBASE_SERVICE_ACCOUNT."; echo "n=0" >> "$GITHUB_OUTPUT"; exit 0; fi
+          export FA_DIR="$RUNNER_TEMP/fa"
+          npm install --no-save --no-package-lock --prefix "$FA_DIR" firebase-admin@13 >/dev/null
+          node scripts/bancos/nuvem-entrada.cjs baixar "$RUNNER_TEMP/entrada"
+          echo "n=$(grep -c . "$RUNNER_TEMP/entrada/.ids.txt" || true)" >> "$GITHUB_OUTPUT"
+      - name: Conferir e gravar
+        if: steps.fila.outputs.n != '0'
+        working-directory: scripts/bancos
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          npm ci --no-audit --no-fund
+          set +e
+          node atualizar.mjs --entrada "$RUNNER_TEMP/entrada" --so-entrada > "$RUNNER_TEMP/log.txt" 2>&1
+          r=$?
+          cat "$RUNNER_TEMP/log.txt"
+          export FA_DIR="$RUNNER_TEMP/fa"
+          if [ $r = 0 ]; then node nuvem-entrada.cjs marcar "$RUNNER_TEMP/entrada" gravado; else node nuvem-entrada.cjs marcar "$RUNNER_TEMP/entrada" recusado "$RUNNER_TEMP/log.txt"; fi
+          echo "resultado=$r" >> "$GITHUB_ENV"
+      - name: Publicar no site
+        if: steps.fila.outputs.n != '0'
+        run: |
+          git add orcamento/dados
+          if git diff --cached --quiet; then echo "Nada gravado."; exit 0; fi
+          meses=$(git diff --cached --name-only -- 'orcamento/dados/*/*.json.gz' | sed -E 's#orcamento/dados/([a-z]+)/([0-9]{4})-([0-9]{2}).*#\1 \3/\2#' | tr 'a-z' 'A-Z' | paste -sd ',' - | sed 's/,/, /g')
+          git config user.name "Bancos mensais"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Bancos da nuvem: ${meses}"
+          git pull --rebase -q origin main || true
+          git push
+          gh workflow run publicar-site.yml || true
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Avisar se a conferência recusou
+        if: env.resultado != '' && env.resultado != '0'
+        run: |
+          echo "::error::A SINAPI enviada pelo Orçamento não passou na conferência (motivo acima). Nada foi gravado."
+          exit 1

@@ -122,7 +122,9 @@ async function caso(nome, deveFalhar, fn){
   }
 }
 
-function conferirIgual(novo, antigo, campoLista){
+function conferirIgual(novo0, antigo, campoLista){
+  // ORC-SINAPI-TUDO: os códigos "sem preço/sem custo" (só no Analítico) são a mais que o banco embutido
+  const novo = Object.assign({}, novo0, { [campoLista]: novo0[campoLista].filter(x => !x.SEM_PRECO && !x.SEM_CUSTO) });
   let dif = 0;
   const m = new Map(antigo[campoLista].map(x => [x.CODIGO, x]));
   novo[campoLista].forEach(x => { const a = m.get(x.CODIGO); if(!a || Math.abs(x.CUSTO - r2(a.CUSTO)) > 0.011 || x.DESCR1.replace(/ \(Desonerado\)$/, '') !== a.DESCR1) dif++; });
@@ -131,7 +133,12 @@ function conferirIgual(novo, antigo, campoLista){
 }
 
 console.log('--- SINAPI');
-await caso('SINAPI 09/2026 correta', false, async () => { const r = A.converterSinapi(planilhaSinapi(), '2026-09', 'teste'); conferirIgual(r.dados, emb.sinapi, 'insumos'); conferirIgual(r.dados, emb.sinapi, 'composicoes'); console.log(r.rel.texto()); return r.extra.composicoes + ' composições'; });
+await caso('SINAPI 09/2026 correta', false, async () => { const r = A.converterSinapi(planilhaSinapi(), '2026-09', 'teste'); conferirIgual(r.dados, emb.sinapi, 'insumos'); conferirIgual(r.dados, emb.sinapi, 'composicoes'); console.log(r.rel.texto());
+  const sp = r.dados.insumos.filter(x => x.SEM_PRECO).length;
+  const cods = new Set(r.dados.insumos.concat(r.dados.composicoes).map(x => x.CODIGO));
+  const soltos = Object.values(r.dados.compMap).reduce((n, c) => n + c.itens.filter(i => !cods.has(i.codigo)).length, 0);
+  if(soltos) throw new Error(soltos + ' itens de composição sem cadastro');
+  return r.extra.composicoes + ' composições, ' + r.dados.insumos.length + ' insumos (' + sp + ' sem preço da Caixa, todos os códigos das composições cadastrados)'; });
 await caso('SINAPI com CSD e CCD trocadas', true, async () => A.converterSinapi(planilhaSinapi({ trocarCsdCcd: true }), '2026-09', 'teste'));
 await caso('SINAPI com título RJ na coluna de SP', true, async () => A.converterSinapi(planilhaSinapi({ rjNoLugarDe: 'SP' }), '2026-09', 'teste'));
 await caso('SINAPI com Descrição e Unidade trocadas', true, async () => A.converterSinapi(planilhaSinapi({ trocarDescrUnid: true }), '2026-09', 'teste'));

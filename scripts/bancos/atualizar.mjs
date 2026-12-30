@@ -155,6 +155,20 @@ function gravarMes(fonte, ref, dados, extra){
 }
 
 // ---------------------------------------------------------------- SINAPI
+// ORC-SINAPI-TUDO: insumos e composições "sem preço/sem custo" (só no Analítico) entram no banco, mas ficam
+// fora das conferências de preço e da comparação com o mês anterior (que não os tinha).
+const publicados = l => (l || []).filter(x => !x.SEM_PRECO && !x.SEM_CUSTO);
+function conferirSinapiTudo(rel, r){
+  C.conferirZerados(rel, 'composições', publicados(r.composicoes), 40);
+  C.conferirZerados(rel, 'insumos', publicados(r.insumos), 45);
+  C.conferirOneradoDesonerado(rel, 'composições', r.composicoes);
+  const sp = r.insumos.length - publicados(r.insumos).length, sc = r.composicoes.length - publicados(r.composicoes).length;
+  const ins = new Set(r.insumos.map(x => x.CODIGO)), comp = new Set(r.composicoes.map(x => x.CODIGO));
+  let soltos = 0;
+  for(const k of Object.keys(r.compMap)) for(const it of (r.compMap[k].itens || [])) if(!ins.has(it.codigo) && !comp.has(it.codigo)) soltos++;
+  rel.exigir(soltos === 0, 'todos os códigos usados nas composições estão no banco (' + sp + ' insumos sem preço e ' + sc + ' composições sem custo publicados pela Caixa entraram com código, descrição e unidade)',
+    soltos + ' itens de composição com código que não está no banco');
+}
 export function converterSinapi(arquivos, refEsperada, origem){
   const L = carregarLeitores();
   const rel = C.novoRelatorio('SINAPI RJ ' + refParaCompetencia(refEsperada) + ' (' + origem + ')');
@@ -185,13 +199,10 @@ export function converterSinapi(arquivos, refEsperada, origem){
   const nComAnalitico = r.composicoes.filter(c => r.compMap[c.CODIGO] && r.compMap[c.CODIGO].itens.length).length;
   rel.exigir(nComAnalitico >= r.composicoes.length * 0.9, 'composições com insumos detalhados: ' + nComAnalitico.toLocaleString('pt-BR'),
     'só ' + nComAnalitico + ' de ' + r.composicoes.length + ' composições têm insumos detalhados (aba Analítico incompleta?)');
-  C.conferirZerados(rel, 'composições', r.composicoes, 40);
-  C.conferirZerados(rel, 'insumos', r.insumos, 45);
-  C.conferirOneradoDesonerado(rel, 'composições', r.composicoes);
-
+  conferirSinapiTudo(rel, r);
   const ant = anteriorDe('sinapi', refEsperada);
-  C.conferirContraAnterior(rel, 'insumos', r.insumos, ant.dados.insumos, ant.ref);
-  C.conferirContraAnterior(rel, 'composições', r.composicoes, ant.dados.composicoes, ant.ref);
+  C.conferirContraAnterior(rel, 'insumos', publicados(r.insumos), publicados(ant.dados.insumos), ant.ref);
+  C.conferirContraAnterior(rel, 'composições', publicados(r.composicoes), publicados(ant.dados.composicoes), ant.ref);
   C.conferirSomaComposicoes(rel, 'composições', r.compMap, ant.dados.compMap, ant.ref);
   rel.encerrar();
 
@@ -202,8 +213,7 @@ export function converterSinapi(arquivos, refEsperada, origem){
   };
 }
 
-// ORC-SINAPI-ZIP (30/12/2026): o .zip da Caixa tem ~75 MB e a página de upload do GitHub só aceita
-// 25 MB. O programa de Orçamento descompacta o .zip no navegador, lê a planilha com o MESMO leitor
+// ORC-SINAPI-ZIP (30/12/2026): a Caixa recusa o GitHub, mas entrega o .zip ao navegador. O programa de Orçamento descompacta o .zip no navegador, lê a planilha com o MESMO leitor
 // (parseXlsxOficialSinapi) e gera o arquivo "pronto" SINAPI-AAAA-MM-RJ-pronto.json.gz (~2 MB), que o
 // administrador envia por bancos-entrada/sinapi. Aqui ele passa pelas MESMAS conferências (menos a dos
 // títulos das colunas, que só existe com a planilha original).
@@ -228,12 +238,10 @@ export function converterSinapiPronto(d, refEsperada, origem){
   const nComAnalitico = r.composicoes.filter(c => r.compMap[c.CODIGO] && r.compMap[c.CODIGO].itens && r.compMap[c.CODIGO].itens.length).length;
   rel.exigir(nComAnalitico >= r.composicoes.length * 0.9, 'composições com insumos detalhados: ' + nComAnalitico.toLocaleString('pt-BR'),
     'só ' + nComAnalitico + ' de ' + r.composicoes.length + ' composições têm insumos detalhados');
-  C.conferirZerados(rel, 'composições', r.composicoes, 40);
-  C.conferirZerados(rel, 'insumos', r.insumos, 45);
-  C.conferirOneradoDesonerado(rel, 'composições', r.composicoes);
+  conferirSinapiTudo(rel, r);
   const ant = anteriorDe('sinapi', refEsperada);
-  C.conferirContraAnterior(rel, 'insumos', r.insumos, ant.dados.insumos, ant.ref);
-  C.conferirContraAnterior(rel, 'composições', r.composicoes, ant.dados.composicoes, ant.ref);
+  C.conferirContraAnterior(rel, 'insumos', publicados(r.insumos), publicados(ant.dados.insumos), ant.ref);
+  C.conferirContraAnterior(rel, 'composições', publicados(r.composicoes), publicados(ant.dados.composicoes), ant.ref);
   C.conferirSomaComposicoes(rel, 'composições', r.compMap, ant.dados.compMap, ant.ref);
   rel.encerrar();
   return {

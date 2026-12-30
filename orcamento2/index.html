@@ -6424,7 +6424,14 @@ function parseAnaliticoOficial(rows){
     var r=rows[i]; if(!r) continue;
     var codComp=r[1], tipoItem=r[2], codItem=r[3];
     if(codComp===null||codComp===undefined||codComp==='') continue;
-    if(tipoItem===null||tipoItem===undefined||codItem===null||codItem===undefined||codItem===''){ continue; }
+    if(tipoItem===null||tipoItem===undefined||codItem===null||codItem===undefined||codItem===''){
+      // ORC-SINAPI-TUDO: linha da própria composição (sem item): guarda descrição e unidade para
+      // composição que só existe no Analítico (publicada "sem custo")
+      var cc = String(typeof codComp==='number' ? Math.round(codComp) : codComp).trim();
+      if(!out.__cab) Object.defineProperty(out, '__cab', { value: {}, enumerable: false });
+      if(!out.__cab[cc]) out.__cab[cc] = { grupo: String(r[0]||'').trim(), descr: String(r[4]||r[2]||'').trim(), unid: String(r[5]||'').trim() };
+      continue;
+    }
     var codCompS = String(typeof codComp==='number' ? Math.round(codComp) : codComp).trim();
     var codItemS = String(typeof codItem==='number' ? Math.round(codItem) : codItem).trim();
     var coef = r[6];
@@ -6444,6 +6451,26 @@ function montarEstruturasSinapi(insumosSem, insumosCom, compSem, compCom, analit
     var s=compSem[cod]||{}, c=compCom[cod]||{};
     return { CODIGO:'SC-'+cod, DESCR1:s.descr||c.descr||'', UNID:s.unid||c.unid||'', CUSTO:s.custo||0, CUSTO_COM:c.custo||0, FONTE:'SINAPI', TIPO_SINAPI:'COMPOSICAO', GRUPO:s.grupo||c.grupo||'' };
   });
+  // ORC-SINAPI-TUDO (30/12/2026): TODOS os códigos da planilha de Referência entram no banco. Insumo que só
+  // aparece dentro de composição (o IBGE não pesquisou o preço no mês: a Caixa não o lista na ISD/ICD) e
+  // composição que só está no Analítico (publicada "sem custo") entram com código, descrição e unidade,
+  // preço 0 e a marca SEM_PRECO / SEM_CUSTO, para a busca, a abertura da composição e as conferências.
+  var cab = analitico.__cab || {};
+  var jaIns = {}; SINAPI_INSUMOS.forEach(function(x){ jaIns[x.CODIGO] = 1; });
+  var jaComp = {}; Object.keys(codsComp).forEach(function(c){ jaComp[c] = 1; });
+  Object.keys(analitico).forEach(function(codComp){
+    analitico[codComp].forEach(function(it){
+      if(it.tipo === 'INSUMO' && !jaIns['SI-' + it.cod]){ jaIns['SI-' + it.cod] = 1; SINAPI_INSUMOS.push({ CODIGO:'SI-'+it.cod, DESCR1:it.descr||'', UNID:it.unid||'', CUSTO:0, CUSTO_COM:0, FONTE:'SINAPI', TIPO_SINAPI:'INSUMO', SEM_PRECO:true }); }
+    });
+    if(!jaComp[codComp]){
+      jaComp[codComp] = 1;
+      var h = cab[codComp] || {};
+      compSem[codComp] = { grupo:h.grupo||'', descr:h.descr||'', unid:h.unid||'', custo:0, semCusto:true };
+      SINAPI_COMPOSICOES.push({ CODIGO:'SC-'+codComp, DESCR1:h.descr||'', UNID:h.unid||'', CUSTO:0, CUSTO_COM:0, FONTE:'SINAPI', TIPO_SINAPI:'COMPOSICAO', GRUPO:h.grupo||'', SEM_CUSTO:true });
+    }
+  });
+  SINAPI_INSUMOS.sort(function(a, b){ return a.CODIGO < b.CODIGO ? -1 : a.CODIGO > b.CODIGO ? 1 : 0; });
+  SINAPI_COMPOSICOES.sort(function(a, b){ return a.CODIGO < b.CODIGO ? -1 : a.CODIGO > b.CODIGO ? 1 : 0; });
   var SINAPI_COMP_MAP = {};
   Object.keys(analitico).forEach(function(codComp){
     var s=compSem[codComp], c=compCom[codComp];
@@ -15696,10 +15723,10 @@ setInterval(function(){ try{ garantirBtnInstr(); }catch(e){} }, 1200);
 })();
 </script>
 <!-- PATCH ORC-SINAPI-ZIP (30/12/2026): "📥 Atualizar SINAPI" aceita o .zip da Caixa como vem (SINAPI-AAAA-MM-formato-xlsx.zip,
-     ~75 MB). O programa descompacta NO NAVEGADOR (lerZipEmop: diretório central + DecompressionStream, também zip dentro de zip),
+     ~15 MB). O programa descompacta NO NAVEGADOR (lerZipEmop: diretório central + DecompressionStream, também zip dentro de zip),
      usa só a planilha "Referência" (abas ISD/ICD/CSD/CCD/Analítico) e segue o mesmo caminho do .xlsx (parseXlsxOficialSinapi).
      Administrador: botão "⬇ Preparar arquivo para o site" gera SINAPI-AAAA-MM-RJ-pronto.json.gz (~2 MB, cabe no upload do
-     GitHub, que recusa arquivos acima de 25 MB) para enviar em bancos-entrada/sinapi; a rotina confere e grava o mês para todos.
+     GitHub) — reserva: o caminho normal é o envio automático à nuvem (ORC-SINAPI-NUVEM, abaixo).
      Funções antigas não mudam: o módulo SINAPI expõe window.__sinapiFn, o da EMOP expõe window.lerZipEmop e a escolha do
      arquivo chama window.__processarSinapiZip (PDF continua em processarArquivosSinapi). -->
 <script>
@@ -15792,7 +15819,7 @@ setInterval(function(){ try{ garantirBtnInstr(); }catch(e){} }, 1200);
     d.style.cssText = 'margin-top:6px;padding:6px;border:1px dashed #7c3aed;border-radius:6px;background:#faf5ff;color:#3b0764;white-space:normal';
     if(jaNoSite){ d.innerHTML = '☁️ A SINAPI ' + rotulo(ref) + ' já está no site para todos os usuários (📅 Mês).'; el.appendChild(d); return; }
     d.innerHTML = '<b>Administrador:</b> a SINAPI ' + rotulo(ref) + ' ainda não está no site para os outros usuários. ' +
-      'O .zip da Caixa é grande demais para o GitHub (limite de 25 MB), então o programa prepara um arquivo pequeno com o banco já lido:<br>' +
+      'Como o envio automático pela nuvem não deu certo agora, envie pelo GitHub um arquivo pequeno com o banco já lido:<br>' +
       '<button type="button" class="btn btn-primary" id="sinapiZipPrep" style="padding:3px 8px;font-size:9px;font-weight:800;margin:4px 4px 0 0">⬇ 1. Preparar arquivo para o site</button>' +
       '<a class="btn" href="' + UPLOAD + '" target="_blank" rel="noopener" style="padding:3px 8px;font-size:9px;font-weight:800;margin:4px 0 0;background:white;border:1px solid #7c3aed;color:#5b21b6;text-decoration:none;display:inline-block">⬆ 2. Enviar ao site (GitHub)</a>' +
       '<div id="sinapiZipPrepInfo" style="font-size:9px;margin-top:4px">No passo 2, arraste o arquivo <b>SINAPI-' + ref + '-RJ-pronto.json.gz</b> (pasta Downloads), deixe marcado "Commit directly to the main branch" e clique em "Commit changes". A rotina confere e grava o mês em alguns minutos.</div>';
@@ -15836,7 +15863,7 @@ setInterval(function(){ try{ garantirBtnInstr(); }catch(e){} }, 1200);
       F().setStatusImport('✅ ' + (zip ? f.name + ' → ' + p.nome : f.name) + ': SINAPI RJ ' + (ref ? rotulo(ref) : (r.referencia || '')) + ' — ' +
         F().fmtNum(r.insumos.length) + ' insumos + ' + F().fmtNum(r.composicoes.length) + ' composições (' + F().fmtNum(Object.keys(r.compMap).length) +
         ' com insumos detalhados). Banco em uso e salvo neste navegador.', 'ok');
-      if(souAdm() && ref) caixaAdmin(ref, await noSite(ref));
+      if(souAdm() && ref){ var ja = await noSite(ref); if(ja) caixaAdmin(ref, true); else await enviarNuvem(ref); }
     }catch(err){
       console.error(err);
       F().setStatusImport('❌ ' + f.name + ': ' + err.message, 'erro');
@@ -15858,6 +15885,91 @@ setInterval(function(){ try{ garantirBtnInstr(); }catch(e){} }, 1200);
   document.addEventListener('DOMContentLoaded', ajustarTela);
   setTimeout(ajustarTela, 1500);
 
+  /* ORC-SINAPI-NUVEM (30/12/2026): o administrador lê o .zip no navegador e o programa manda o banco já lido
+     para a nuvem (bancosEntrada/sinapi-AAAA-MM + partes). A rotina "Bancos da nuvem" (GitHub, a cada hora)
+     confere com as mesmas regras e grava em orcamento/dados/: o mês aparece no "📅 Mês" de todos e nos outros
+     programas. Sem nuvem (erro), continua valendo o "⬇ Preparar arquivo para o site". */
+  var PARTE = 700000;
+  function b64(u8){ var s = '', k = 0x8000; for(var i = 0; i < u8.length; i += k) s += String.fromCharCode.apply(null, u8.subarray(i, i + k)); return btoa(s); }
+  function linhaNuvem(t, tipo){
+    var el = document.getElementById('statusImportSinapi'); if(!el) return;
+    var d = document.getElementById('sinapiNuvem');
+    if(!d){ d = document.createElement('div'); d.id = 'sinapiNuvem'; d.style.cssText = 'margin-top:6px;padding:6px;border-radius:6px;white-space:normal'; el.appendChild(d); }
+    d.style.background = tipo === 'erro' ? '#fee2e2' : (tipo === 'ok' ? '#dcfce7' : '#ede9fe'); d.style.color = tipo === 'erro' ? '#991b1b' : (tipo === 'ok' ? '#14532d' : '#3b0764');
+    d.textContent = t;
+  }
+  async function gzDoUltimo(){
+    var d = { tipo: 'sinapi', geradoPor: 'Orçamento (navegador) ORC-SINAPI-NUVEM', geradoEm: new Date().toISOString(), uf: 'RJ',
+      referencia: ultimo.r.referencia, planilha: ultimo.nome, insumos: ultimo.r.insumos, composicoes: ultimo.r.composicoes, compMap: ultimo.r.compMap };
+    return new Uint8Array(await new Response(new Blob([JSON.stringify(d)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+  }
+  async function enviarNuvem(ref){
+    var c = window.__tcNuvem;
+    if(!c || !c.fb || !c.fb.fs || !window.CompressionStream){ caixaAdmin(ref, false); return; }
+    var fs = c.fb.fs, db = c.fb.d, id = 'sinapi-' + ref;
+    try{
+      var r0 = await fs.getDoc(fs.doc(db, 'bancosEntrada', id));
+      if(r0.exists() && (r0.data() || {}).estado === 'completo'){ linhaNuvem('☁️ A SINAPI ' + rotulo(ref) + ' já foi enviada ao site e está na fila: em até 1 hora aparece no "📅 Mês" de todos os usuários.', 'ok'); return; }
+      linhaNuvem('☁️ Enviando a SINAPI ' + rotulo(ref) + ' ao site para todos os usuários...');
+      var txt = b64(await gzDoUltimo()), n = Math.ceil(txt.length / PARTE);
+      var col = fs.collection(db, 'bancosEntrada', id, 'partes');
+      for(var i = 0; i < n; i++){
+        await fs.setDoc(fs.doc(col, 'p' + ('00' + i).slice(-3)), { i: i, dados: txt.slice(i * PARTE, (i + 1) * PARTE) });
+        linhaNuvem('☁️ Enviando a SINAPI ' + rotulo(ref) + ' ao site: parte ' + (i + 1) + ' de ' + n + '...');
+      }
+      await fs.setDoc(fs.doc(db, 'bancosEntrada', id), { tipo: 'sinapi', ref: ref, partes: n, tamanho: txt.length, estado: 'completo',
+        insumos: ultimo.r.insumos.length, composicoes: ultimo.r.composicoes.length, planilha: ultimo.nome,
+        enviadoEm: new Date().toISOString(), enviadoPor: String(c.eu.email || '') });
+      linhaNuvem('✅ SINAPI ' + rotulo(ref) + ' enviada ao site. Você já pode usar neste navegador; para os outros usuários e programas ela entra sozinha no "📅 Mês" em até 1 hora, depois da conferência automática.', 'ok');
+    }catch(err){
+      console.error(err);
+      linhaNuvem('⚠ Não consegui enviar à nuvem (' + (err && err.message || err) + '). Use o quadro abaixo para enviar pelo GitHub.', 'erro');
+      caixaAdmin(ref, false);
+    }
+  }
+
+  /* Ao abrir o Orçamento (administrador): se o mês da SINAPI que já deve ter saído não está no site nem na fila,
+     tenta buscar sozinho na Caixa pelo navegador. A Caixa não deixa outra página ler o arquivo (e recusa
+     servidores), então quase sempre aparece o aviso com "⬇ Baixar da Caixa" e "📦 Escolher o arquivo baixado". */
+  function mesEsperado(){ var h = new Date(), d = new Date(h.getFullYear(), h.getMonth() - 1 - (h.getDate() < 12 ? 1 : 0), 1); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2); }
+  function urlCaixa(ref){ return 'https://www.caixa.gov.br/Downloads/sinapi-relatorios-mensais/SINAPI-' + ref + '-formato-xlsx.zip'; }
+  function avisoMes(ref){
+    var bar = document.getElementById('barSinapi'); if(!bar || document.getElementById('sinapiAvisoMes')) return;
+    var d = document.createElement('div'); d.id = 'sinapiAvisoMes';
+    d.style.cssText = 'width:100%;font-size:9px;padding:6px;border-radius:6px;background:#fef3c7;color:#713f12;border:1px solid #f59e0b';
+    d.innerHTML = '📢 <b>SINAPI ' + rotulo(ref) + '</b> ainda não está no site. A Caixa só entrega o arquivo para uma pessoa no navegador: ' +
+      '<a href="' + urlCaixa(ref) + '" target="_blank" rel="noopener" style="font-weight:800">⬇ 1. Baixar da Caixa</a> e depois ' +
+      '<a href="#" id="sinapiAvisoEsc" style="font-weight:800">📦 2. Escolher o arquivo baixado</a> (sem abrir o .zip). O programa descompacta, confere, já usa e envia para todos os usuários. ' +
+      '<a href="https://www.caixa.gov.br/site/Paginas/downloads.aspx#categoria_656" target="_blank" rel="noopener">Página de downloads da Caixa</a>';
+    bar.appendChild(d);
+    document.getElementById('sinapiAvisoEsc').onclick = function(e){ e.preventDefault(); var i = document.getElementById('fileSinapiPDF'); if(i) i.click(); };
+  }
+  async function verificarMes(){
+    try{
+      if(!souAdm()) return;
+      var ref = mesEsperado();
+      if(await noSite(ref)) return;
+      var c = window.__tcNuvem, fs = c.fb.fs;
+      var r0 = await fs.getDoc(fs.doc(c.fb.d, 'bancosEntrada', 'sinapi-' + ref));
+      if(r0.exists() && (r0.data() || {}).estado === 'completo') return;   // já está na fila da rotina
+      var chave = 'tc_sinapi_auto_' + ref, hoje = new Date().toISOString().slice(0, 10);
+      var tentou = false; try{ tentou = localStorage.getItem(chave) === hoje; localStorage.setItem(chave, hoje); }catch(e){}
+      if(!tentou){
+        try{
+          var ctl = new AbortController(), t = setTimeout(function(){ ctl.abort(); }, 25000);
+          var resp = await fetch(urlCaixa(ref), { mode: 'cors', signal: ctl.signal });
+          if(resp.ok){
+            var blob = await resp.blob(); clearTimeout(t);
+            var u = new Uint8Array(await blob.slice(0, 4).arrayBuffer());
+            if(u[0] === 0x50 && u[1] === 0x4b){ await novo([new File([blob], 'SINAPI-' + ref + '-formato-xlsx.zip')]); if(ultimo && ultimo.ref === ref) return; }
+          }
+        }catch(e){ /* a Caixa não deixa a página ler o arquivo: segue para o aviso */ }
+      }
+      avisoMes(ref);
+    }catch(e){ console.warn('SINAPI: verificação do mês', e); }
+  }
+  window.addEventListener('tc-orc-pronto', function(){ setTimeout(verificarMes, 4000); });
+
   /* ?sinapi=zip (link do agente "🔄 Atualizações"): mostra a barra da SINAPI e abre a escolha do arquivo */
   if(/[?&]sinapi=zip/.test(location.search)){
     window.addEventListener('tc-orc-pronto', function(){
@@ -15869,7 +15981,7 @@ setInterval(function(){ try{ garantirBtnInstr(); }catch(e){} }, 1200);
     });
   }
 
-  window.__sinapiZip = { refDe: refDe, entradas: entradas, preparar: preparar, ultimo: function(){ return ultimo; } };
+  window.__sinapiZip = { refDe: refDe, entradas: entradas, preparar: preparar, enviarNuvem: enviarNuvem, verificarMes: verificarMes, mesEsperado: mesEsperado, ultimo: function(){ return ultimo; } };
 })();
 </script>
 

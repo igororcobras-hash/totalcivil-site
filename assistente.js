@@ -281,13 +281,13 @@
     return '<div class="tca-tz"><b>Trazer ' + nome + ' ' + dataBr(mes) + ' pelo navegador</b><br>' + a(baixar, '⬇ 1. Baixar') + ' ' + a('https://github.com/igororcobras-hash/totalcivil-site/upload/main/bancos-entrada/' + pasta, '⬆ 2. Enviar') +
       '<div class="tca-rod">' + texto + ' Não abra o .zip. No GitHub, escolha o arquivo e toque em “Commit changes”.</div></div>';
   }
-  /* ORC-SINAPI-ZIP: o .zip da SINAPI tem ~75 MB e o GitHub só aceita 25 MB pela página: quem descompacta é o programa de Orçamento */
+  /* ORC-SINAPI-NUVEM: a Caixa só entrega o .zip a uma pessoa no navegador; o Orçamento descompacta, confere, usa e envia sozinho para todos */
   function trazerSinapi(mes, baixar) {
     function a(u, x, novo) { return '<a class="tca-bx" href="' + u + '"' + (novo ? ' target="_blank" rel="noopener"' : '') + '>' + x + '</a>'; }
     var aqui = /^orcamento2?$/.test(PROG) && document.getElementById('fileSinapiPDF');
     var abrir = aqui ? '<a class="tca-bx" href="#" onclick="document.getElementById(\'fileSinapiPDF\').click();return false">📦 2. Escolher o .zip aqui</a>' : a('/orcamento/?sinapi=zip', '📦 2. Abrir no Orçamento', true);
-    return '<div class="tca-tz"><b>Trazer SINAPI ' + dataBr(mes) + ' pelo navegador</b><br>' + a(baixar, '⬇ 1. Baixar', true) + ' ' + abrir + ' ' + a('https://github.com/igororcobras-hash/totalcivil-site/upload/main/bancos-entrada/sinapi', '⬆ 3. Enviar', true) +
-      '<div class="tca-rod">No passo 2 escolha o .zip como veio (não precisa abrir): o Orçamento descompacta, já usa o banco e, no quadro roxo, “⬇ Preparar arquivo para o site” baixa o SINAPI-AAAA-MM-RJ-pronto.json.gz (~2 MB). No passo 3 envie esse arquivo e toque em “Commit changes”.</div></div>';
+    return '<div class="tca-tz"><b>Trazer SINAPI ' + dataBr(mes) + ' pelo navegador</b><br>' + a(baixar, '⬇ 1. Baixar', true) + ' ' + abrir +
+      '<div class="tca-rod">No passo 2 escolha o .zip como veio (não precisa abrir). O Orçamento descompacta, confere, já usa e envia sozinho para todos: em até 1 hora o mês aparece no “📅 Mês” de todos os usuários e nos outros programas.</div></div>';
   }
   function bancosHtml() {
     if (!/^(orcamento2?|drenagem2?|esgoto|pavimento|intertravado|concreto)$/.test(PROG)) return Promise.resolve('');
