@@ -281,6 +281,14 @@
     return '<div class="tca-tz"><b>Trazer ' + nome + ' ' + dataBr(mes) + ' pelo navegador</b><br>' + a(baixar, '⬇ 1. Baixar') + ' ' + a('https://github.com/igororcobras-hash/totalcivil-site/upload/main/bancos-entrada/' + pasta, '⬆ 2. Enviar') +
       '<div class="tca-rod">' + texto + ' Não abra o .zip. No GitHub, escolha o arquivo e toque em “Commit changes”.</div></div>';
   }
+  /* ORC-SINAPI-ZIP: o .zip da SINAPI tem ~75 MB e o GitHub só aceita 25 MB pela página: quem descompacta é o programa de Orçamento */
+  function trazerSinapi(mes, baixar) {
+    function a(u, x, novo) { return '<a class="tca-bx" href="' + u + '"' + (novo ? ' target="_blank" rel="noopener"' : '') + '>' + x + '</a>'; }
+    var aqui = /^orcamento2?$/.test(PROG) && document.getElementById('fileSinapiPDF');
+    var abrir = aqui ? '<a class="tca-bx" href="#" onclick="document.getElementById(\'fileSinapiPDF\').click();return false">📦 2. Escolher o .zip aqui</a>' : a('/orcamento/?sinapi=zip', '📦 2. Abrir no Orçamento', true);
+    return '<div class="tca-tz"><b>Trazer SINAPI ' + dataBr(mes) + ' pelo navegador</b><br>' + a(baixar, '⬇ 1. Baixar', true) + ' ' + abrir + ' ' + a('https://github.com/igororcobras-hash/totalcivil-site/upload/main/bancos-entrada/sinapi', '⬆ 3. Enviar', true) +
+      '<div class="tca-rod">No passo 2 escolha o .zip como veio (não precisa abrir): o Orçamento descompacta, já usa o banco e, no quadro roxo, “⬇ Preparar arquivo para o site” baixa o SINAPI-AAAA-MM-RJ-pronto.json.gz (~2 MB). No passo 3 envie esse arquivo e toque em “Commit changes”.</div></div>';
+  }
   function bancosHtml() {
     if (!/^(orcamento2?|drenagem2?|esgoto|pavimento|intertravado|concreto)$/.test(PROG)) return Promise.resolve('');
     return fetch('/orcamento/dados/indice.json', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (J) {
@@ -290,7 +298,7 @@
       function espera(m) { var d = new Date(h.getFullYear(), h.getMonth() - m - (h.getDate() < 15 ? 1 : 0), 1); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2); }
       function lin(nome, u, e) { return '<li>' + nome + ': <b>' + (u ? dataBr(u) : 'nenhum mês') + '</b>' + (u && u < e ? ' (o mês ' + dataBr(e) + ' ainda não entrou no site)' : ' ✔') + '</li>'; }
       return '<b>Bancos de preços no site</b><ul class="tca-nv">' + lin('SINAPI RJ', ult('sinapi'), espera(1)) + lin('SCO-Rio', ult('sco'), espera(2)) + '<li>EMOP: vale o mês que você importou no Orçamento</li></ul>' + (!ehAdm() ? '' :
-        (ult('sinapi') < espera(1) ? trazer('SINAPI', espera(1), 'https://www.caixa.gov.br/Downloads/sinapi-relatorios-mensais/SINAPI-' + espera(1) + '-formato-xlsx.zip', 'É 1 arquivo .zip da Caixa.', 'sinapi') : '') +
+        (ult('sinapi') < espera(1) ? trazerSinapi(espera(1), 'https://www.caixa.gov.br/Downloads/sinapi-relatorios-mensais/SINAPI-' + espera(1) + '-formato-xlsx.zip') : '') +
         (ult('sco') < espera(2) ? trazer('SCO-Rio', espera(2), 'https://controladoria.prefeitura.rio/tabelas-do-sistema-de-custos-para-obras-e-servicos-de-engenharia-sco-rio/', 'Na página da Prefeitura, baixe os 2 .zip “Excel” do mês (O = onerado, D = desonerado) e envie os 2 juntos.', 'sco') : ''));
     }).catch(function () { return '<b>Bancos de preços:</b> não consegui consultar agora (sem internet?).<br>'; });
   }

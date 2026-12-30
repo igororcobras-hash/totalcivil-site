@@ -222,6 +222,43 @@ await caso('pasta bancos-entrada com mês errado no nome é barrada e não grava
   return 'barrado (' + (r.stdout.split('\n').find(l => /✗/.test(l)) || '').trim() + ')';
 });
 
+// ORC-SINAPI-ZIP: arquivo "pronto" gerado pelo programa de Orçamento (zip descompactado no navegador)
+async function prontoDe(refTexto){
+  const { carregarLeitores } = await import('./parsers.mjs');
+  const { createRequire } = await import('node:module');
+  const fflate = createRequire(import.meta.url)('fflate');
+  const pl = planilhaSinapi().find(a => /\.xlsx$/i.test(a.nome));
+  const r = carregarLeitores().sinapi.parseXlsxOficialSinapi(new Uint8Array(pl.buf), 'RJ');
+  const d = { tipo: 'sinapi', geradoPor: 'teste', uf: 'RJ', referencia: refTexto || r.referencia, planilha: pl.nome, insumos: r.insumos, composicoes: r.composicoes, compMap: r.compMap };
+  return Buffer.from(fflate.gzipSync(new TextEncoder().encode(JSON.stringify(d))));
+}
+await caso('pasta bancos-entrada: arquivo pronto do Orçamento (SINAPI-AAAA-MM-RJ-pronto.json.gz) vira mês gravado', false, async () => {
+  const { spawnSync } = await import('node:child_process');
+  const ent = path.join(tmp, 'entrada4', 'sinapi'); fs.mkdirSync(ent, { recursive: true });
+  fs.writeFileSync(path.join(ent, 'SINAPI-2026-09-RJ-pronto.json.gz'), await prontoDe());
+  const dados4 = path.join(tmp, 'dados4'); fs.cpSync(path.join(RAIZ, 'orcamento', 'dados'), dados4, { recursive: true });
+  const ind0 = JSON.parse(fs.readFileSync(path.join(dados4, 'indice.json'), 'utf8'));
+  ind0.sinapi = ind0.sinapi.filter(x => x.ref !== '2026-09' && x.ref !== '2026-10');
+  fs.writeFileSync(path.join(dados4, 'indice.json'), JSON.stringify(ind0));
+  const r = spawnSync(process.execPath, [path.join(RAIZ, 'scripts', 'bancos', 'atualizar.mjs'), '--entrada', path.dirname(ent), '--so-entrada'],
+    { env: Object.assign({}, process.env, { BANCOS_PASTA_DADOS: dados4, GITHUB_STEP_SUMMARY: '' }), encoding: 'utf8' });
+  if(r.status !== 0) throw new Error('saiu com ' + r.status + '\n' + r.stdout + r.stderr);
+  const s = JSON.parse(fs.readFileSync(path.join(dados4, 'indice.json'), 'utf8')).sinapi.find(x => x.ref === '2026-09');
+  if(!s || !/preparado no Orçamento/.test(s.origem)) throw new Error('não gravou\n' + r.stdout);
+  return 'SINAPI ' + s.composicoes + ' composições pelo arquivo pronto';
+});
+await caso('arquivo pronto com mês diferente do nome é barrado', false, async () => {
+  const { spawnSync } = await import('node:child_process');
+  const ent = path.join(tmp, 'entrada5'); fs.mkdirSync(ent, { recursive: true });
+  fs.writeFileSync(path.join(ent, 'SINAPI-2026-11-RJ-pronto.json.gz'), await prontoDe('09/2026'));
+  const dados5 = path.join(tmp, 'dados5'); fs.cpSync(path.join(RAIZ, 'orcamento', 'dados'), dados5, { recursive: true });
+  const r = spawnSync(process.execPath, [path.join(RAIZ, 'scripts', 'bancos', 'atualizar.mjs'), '--entrada', ent, '--so-entrada'],
+    { env: Object.assign({}, process.env, { BANCOS_PASTA_DADOS: dados5, GITHUB_STEP_SUMMARY: '' }), encoding: 'utf8' });
+  if(r.status === 0) throw new Error('devia sair com erro');
+  if(JSON.parse(fs.readFileSync(path.join(dados5, 'indice.json'), 'utf8')).sinapi.some(x => x.ref === '2026-11')) throw new Error('gravou');
+  return 'barrado';
+});
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(falhas ? '\n' + falhas + ' FALHA(S)' : '\nTodos os casos passaram.');
 process.exit(falhas ? 1 : 0);

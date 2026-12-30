@@ -202,6 +202,47 @@ export function converterSinapi(arquivos, refEsperada, origem){
   };
 }
 
+// ORC-SINAPI-ZIP (30/12/2026): o .zip da Caixa tem ~75 MB e a página de upload do GitHub só aceita
+// 25 MB. O programa de Orçamento descompacta o .zip no navegador, lê a planilha com o MESMO leitor
+// (parseXlsxOficialSinapi) e gera o arquivo "pronto" SINAPI-AAAA-MM-RJ-pronto.json.gz (~2 MB), que o
+// administrador envia por bancos-entrada/sinapi. Aqui ele passa pelas MESMAS conferências (menos a dos
+// títulos das colunas, que só existe com a planilha original).
+export function ehPronto(nome){ return /pronto\.json(\.gz)?$/i.test(path.basename(nome)); }
+export function lerPronto(buf){
+  const u8 = new Uint8Array(buf);
+  const txt = (u8[0] === 0x1f && u8[1] === 0x8b) ? Buffer.from(fflate.gunzipSync(u8)).toString('utf8') : Buffer.from(u8).toString('utf8');
+  return JSON.parse(txt);
+}
+export function converterSinapiPronto(d, refEsperada, origem){
+  const rel = C.novoRelatorio('SINAPI RJ ' + refParaCompetencia(refEsperada) + ' (' + origem + ')');
+  rel.exigir(d && d.tipo === 'sinapi' && Array.isArray(d.insumos) && Array.isArray(d.composicoes) && d.compMap && typeof d.compMap === 'object',
+    'arquivo pronto gerado pelo programa de Orçamento (' + (d && d.geradoPor || '?') + ')', 'o arquivo não é um banco SINAPI pronto do programa de Orçamento');
+  rel.encerrar();
+  rel.exigir(String(d.uf || '').toUpperCase() === 'RJ', 'coluna RJ', 'o arquivo é da UF "' + d.uf + '", não do RJ');
+  const refArq = lerReferencia(d.referencia);
+  rel.exigir(refArq === refEsperada, 'mês de referência do arquivo = ' + (refArq ? refParaCompetencia(refArq) : '?'),
+    'o arquivo diz mês de referência "' + d.referencia + '", mas o nome diz ' + refParaCompetencia(refEsperada));
+  const r = { insumos: d.insumos, composicoes: d.composicoes, compMap: d.compMap };
+  C.conferirQuantidades(rel, 'insumos', r.insumos.length, 3000);
+  C.conferirQuantidades(rel, 'composições', r.composicoes.length, 5000);
+  const nComAnalitico = r.composicoes.filter(c => r.compMap[c.CODIGO] && r.compMap[c.CODIGO].itens && r.compMap[c.CODIGO].itens.length).length;
+  rel.exigir(nComAnalitico >= r.composicoes.length * 0.9, 'composições com insumos detalhados: ' + nComAnalitico.toLocaleString('pt-BR'),
+    'só ' + nComAnalitico + ' de ' + r.composicoes.length + ' composições têm insumos detalhados');
+  C.conferirZerados(rel, 'composições', r.composicoes, 40);
+  C.conferirZerados(rel, 'insumos', r.insumos, 45);
+  C.conferirOneradoDesonerado(rel, 'composições', r.composicoes);
+  const ant = anteriorDe('sinapi', refEsperada);
+  C.conferirContraAnterior(rel, 'insumos', r.insumos, ant.dados.insumos, ant.ref);
+  C.conferirContraAnterior(rel, 'composições', r.composicoes, ant.dados.composicoes, ant.ref);
+  C.conferirSomaComposicoes(rel, 'composições', r.compMap, ant.dados.compMap, ant.ref);
+  rel.encerrar();
+  return {
+    rel,
+    dados: { tipo: 'sinapi', competencia: refParaCompetencia(refEsperada), uf: 'RJ', insumos: r.insumos, composicoes: r.composicoes, compMap: r.compMap },
+    extra: { uf: 'RJ', insumos: r.insumos.length, composicoes: r.composicoes.length, comInsumos: nComAnalitico, origem, planilha: d.planilha || '?' }
+  };
+}
+
 async function rodarSinapi(op, log){
   const ind = lerIndice();
   const temos = new Set(ind.sinapi.map(x => x.ref));
@@ -444,8 +485,12 @@ async function rodarEntrada(pasta, log){
       const ref = refDoNome(f);
       if(!ref) throw new C.ErroConferencia('SINAPI (pasta de entrada): não achei o mês no nome do arquivo ' + path.basename(f) + '. Use o nome como vem da Caixa: SINAPI-AAAA-MM-formato-xlsx.zip');
       const buf = fs.readFileSync(f);
-      const arqs = ehZip(buf) && !/\.xlsx$/i.test(f) ? abrirZip(buf) : [{ nome: path.basename(f), buf }];
-      const r = converterSinapi(arqs, ref, 'pasta de entrada: ' + path.basename(f));
+      let r;
+      if(ehPronto(f)) r = converterSinapiPronto(lerPronto(buf), ref, 'pasta de entrada (preparado no Orçamento): ' + path.basename(f));
+      else {
+        const arqs = ehZip(buf) && !/\.xlsx$/i.test(f) ? abrirZip(buf) : [{ nome: path.basename(f), buf }];
+        r = converterSinapi(arqs, ref, 'pasta de entrada: ' + path.basename(f));
+      }
       gravarMes('sinapi', ref, r.dados, r.extra);
       log.push(r.rel.texto(), '  → gravado SINAPI ' + refParaCompetencia(ref) + ' (enviado pela pasta bancos-entrada)');
     }catch(e){ erros.push(e); log.push((e instanceof C.ErroConferencia ? '' : 'ERRO SINAPI: ') + (e.message || e)); }

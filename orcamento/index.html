@@ -6624,12 +6624,13 @@ async function processarArquivosSinapi(fileList){
 
 document.addEventListener('change', function(e){
   if(e.target && e.target.id==='fileSinapiPDF'){
-    processarArquivosSinapi(e.target.files);
+    (window.__processarSinapiZip || processarArquivosSinapi)(e.target.files);   // ORC-SINAPI-ZIP
     e.target.value = '';
   }
 });
 
 window._aplicarDadosSinapi = aplicarDadosSinapi;       // V1-02-35 (usados pelo BancoMensal)
+window.__sinapiFn = { parseXlsxOficialSinapi: parseXlsxOficialSinapi, aplicarDadosSinapi: aplicarDadosSinapi, persistirSinapiImportado: persistirSinapiImportado, setStatusImport: setStatusImport, processarArquivosSinapi: processarArquivosSinapi, fmtNum: fmtNum };   // ORC-SINAPI-ZIP
 window._inicializarBancoSinapi = inicializarBancoSinapi;
 setTimeout(inicializarBancoSinapi, 200);
 
@@ -6965,6 +6966,7 @@ function atualizarMapasInsumosAntigos(insumos){
   try{ localStorage.setItem('schueler_insumo_full_v1', JSON.stringify(window.INSUMO_FULL_MAP)); }catch(e){}
   if(typeof _insumosIdxKey!=='undefined') _insumosIdxKey = '';
 }
+window.lerZipEmop = lerZipEmop;   // ORC-SINAPI-ZIP (usado também pelo .zip da SINAPI)
 window._emopDbf = { itensDeReutDbf: itensDeReutDbf, lerDbf: lerDbf, juntarDescritivoDbf: juntarDescritivoDbf, detectarTipoDbf: detectarTipoDbf, itensDeDbf: itensDeDbf, montarCompDeDbf: montarCompDeDbf };
 
 // ---- ORC-EMOP-ZIP (21/12/2026): aceita os .zip da EMOP como vêm (Ref, Mat, Comp, Bol) e os .xlsx no layout novo ----
@@ -15691,6 +15693,183 @@ setInterval(function(){ try{ garantirBtnInstr(); }catch(e){} }, 1200);
   /* depois de importar (o envio para a nuvem leva alguns segundos) */
   document.addEventListener('tc-emop-importado', function(){ setTimeout(preencher, 15000); setTimeout(preencher, 60000); });
   window.__emopSel = { preencher: preencher };
+})();
+</script>
+<!-- PATCH ORC-SINAPI-ZIP (30/12/2026): "📥 Atualizar SINAPI" aceita o .zip da Caixa como vem (SINAPI-AAAA-MM-formato-xlsx.zip,
+     ~75 MB). O programa descompacta NO NAVEGADOR (lerZipEmop: diretório central + DecompressionStream, também zip dentro de zip),
+     usa só a planilha "Referência" (abas ISD/ICD/CSD/CCD/Analítico) e segue o mesmo caminho do .xlsx (parseXlsxOficialSinapi).
+     Administrador: botão "⬇ Preparar arquivo para o site" gera SINAPI-AAAA-MM-RJ-pronto.json.gz (~2 MB, cabe no upload do
+     GitHub, que recusa arquivos acima de 25 MB) para enviar em bancos-entrada/sinapi; a rotina confere e grava o mês para todos.
+     Funções antigas não mudam: o módulo SINAPI expõe window.__sinapiFn, o da EMOP expõe window.lerZipEmop e a escolha do
+     arquivo chama window.__processarSinapiZip (PDF continua em processarArquivosSinapi). -->
+<script>
+(function(){
+  var ADMINS = ['wfajardoeng@gmail.com', 'igororcobras@gmail.com'];
+  var UPLOAD = 'https://github.com/igororcobras-hash/totalcivil-site/upload/main/bancos-entrada/sinapi';
+  var MESES = ['janeiro','fevereiro','marco','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+  var ultimo = null;   // último banco lido nesta página (para "Preparar arquivo para o site")
+
+  function F(){ var f = window.__sinapiFn; if(!f) throw new Error('o leitor da SINAPI do programa não carregou (recarregue a página).'); return f; }
+  function souAdm(){
+    var c = window.__tcNuvem;
+    return !!(c && c.eu && !window.TC_VER_COMO_USUARIO && ADMINS.indexOf(String(c.eu.email || '').toLowerCase()) >= 0);
+  }
+  function mb(n){ return (n / 1048576).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' MB'; }
+  function espera(){ return new Promise(function(r){ setTimeout(r, 30); }); }   // deixa a tela mostrar o aviso
+  function semAc(s){ return String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+
+  /* "11/2026", "novembro/2026", "Novembro de 2026", data do Excel -> "2026-11" */
+  function refDe(v){
+    if(v == null || v === '') return '';
+    if(typeof v === 'number' && v > 20000 && v < 80000){ var d = new Date(Math.round((v - 25569) * 86400000)); return d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2); }
+    var s = semAc(v), m = /(\d{1,2})\s*[\/\-.]\s*(20\d{2})/.exec(s);
+    if(m && +m[1] >= 1 && +m[1] <= 12) return m[2] + '-' + ('0' + m[1]).slice(-2);
+    m = /(20\d{2})\s*[\/\-]\s*(\d{1,2})(?!\d)/.exec(s);
+    if(m && +m[2] >= 1 && +m[2] <= 12) return m[1] + '-' + ('0' + m[2]).slice(-2);
+    for(var i = 0; i < 12; i++){ var a = /(20\d{2})/.exec(s); if(s.indexOf(MESES[i].slice(0, 3)) >= 0 && a) return a[1] + '-' + ('0' + (i + 1)).slice(-2); }
+    return '';
+  }
+  function refDoNome(n){ var m = /(20\d{2})[-_ ]?(0[1-9]|1[0-2])(?!\d)/.exec(String(n).split('/').pop()); return m ? m[1] + '-' + m[2] : ''; }
+  function rotulo(ref){ return ref ? ref.slice(5, 7) + '/' + ref.slice(0, 4) : '?'; }
+
+  /* lerZipEmop lê o nome como latin1; nomes UTF-8 (SINAPI_ReferÃªncia) voltam ao normal (SINAPI_Referência) */
+  function utf8(n){ try{ return decodeURIComponent(escape(n)); }catch(e){ return n; } }
+  /* entradas do zip, abrindo zip dentro de zip (até 3 níveis) */
+  async function entradas(buf, prefixo, nivel){
+    var ents = await window.lerZipEmop(buf), out = [];
+    for(var i = 0; i < ents.length; i++){
+      var e = ents[i];
+      if(/(^|\/)__MACOSX\//.test(e.nome)) continue;
+      if(/\.zip$/i.test(e.nome) && nivel < 3){
+        try{ out = out.concat(await entradas(await e.dados(), prefixo + e.nome + '/', nivel + 1)); continue; }catch(err){}
+      }
+      out.push({ nome: prefixo + utf8(e.nome), tam: e.tam, dados: e.dados });
+    }
+    return out;
+  }
+
+  async function planilhaDoZip(file, avisa){
+    avisa('⏳ Abrindo ' + file.name + ' (' + mb(file.size) + ') no seu computador... não precisa descompactar antes.');
+    await espera();
+    var buf = await file.arrayBuffer();
+    var ents = await entradas(buf, '', 0);
+    var planilhas = ents.filter(function(e){ return /\.xlsx?$/i.test(e.nome); });
+    if(!planilhas.length) throw new Error('o .zip não tem planilha .xlsx (arquivos: ' + ents.map(function(e){ return e.nome.split('/').pop(); }).slice(0, 12).join(', ') + '). Baixe o "SINAPI-AAAA-MM-formato-xlsx.zip" (não o de PDF).');
+    // a de "Referência" é a que tem ISD/ICD/CSD/CCD/Analítico; as outras (Famílias, Manutenções, % Mão de obra) ficam fora
+    planilhas.sort(function(a, b){ return (/refer/i.test(b.nome) ? 1 : 0) - (/refer/i.test(a.nome) ? 1 : 0) || a.tam - b.tam; });
+    var tentar = planilhas.filter(function(e){ return /refer/i.test(e.nome); });
+    if(!tentar.length) tentar = planilhas;
+    var erro = null;
+    for(var i = 0; i < tentar.length; i++){
+      var e = tentar[i], nome = e.nome.split('/').pop();
+      try{
+        avisa('⏳ Descompactando ' + nome + '...');
+        await espera();
+        var x = await e.dados();
+        avisa('⏳ Lendo a planilha ' + nome + ' (' + mb(x.byteLength) + ')... isso pode levar até 1 minuto.');
+        await espera();
+        return { nome: nome, r: F().parseXlsxOficialSinapi(x, 'RJ') };
+      }catch(err){ erro = err; }
+    }
+    throw new Error('nenhuma planilha do .zip é a de Referência SINAPI (' + (erro ? erro.message : '?') + ')');
+  }
+
+  async function lerPlanilha(file, avisa){
+    avisa('⏳ Lendo planilha oficial SINAPI (' + file.name + ')... isso pode levar alguns segundos.');
+    await espera();
+    return { nome: file.name, r: F().parseXlsxOficialSinapi(await file.arrayBuffer(), 'RJ') };
+  }
+
+  async function noSite(ref){
+    try{ var ind = await (await fetch('/orcamento/dados/indice.json', { cache: 'no-store' })).json(); return (ind.sinapi || []).some(function(x){ return x.ref === ref; }); }
+    catch(e){ return false; }
+  }
+
+  function caixaAdmin(ref, jaNoSite){
+    var el = document.getElementById('statusImportSinapi'); if(!el) return;
+    var d = document.createElement('div');
+    d.id = 'sinapiZipAdm';
+    d.style.cssText = 'margin-top:6px;padding:6px;border:1px dashed #7c3aed;border-radius:6px;background:#faf5ff;color:#3b0764;white-space:normal';
+    if(jaNoSite){ d.innerHTML = '☁️ A SINAPI ' + rotulo(ref) + ' já está no site para todos os usuários (📅 Mês).'; el.appendChild(d); return; }
+    d.innerHTML = '<b>Administrador:</b> a SINAPI ' + rotulo(ref) + ' ainda não está no site para os outros usuários. ' +
+      'O .zip da Caixa é grande demais para o GitHub (limite de 25 MB), então o programa prepara um arquivo pequeno com o banco já lido:<br>' +
+      '<button type="button" class="btn btn-primary" id="sinapiZipPrep" style="padding:3px 8px;font-size:9px;font-weight:800;margin:4px 4px 0 0">⬇ 1. Preparar arquivo para o site</button>' +
+      '<a class="btn" href="' + UPLOAD + '" target="_blank" rel="noopener" style="padding:3px 8px;font-size:9px;font-weight:800;margin:4px 0 0;background:white;border:1px solid #7c3aed;color:#5b21b6;text-decoration:none;display:inline-block">⬆ 2. Enviar ao site (GitHub)</a>' +
+      '<div id="sinapiZipPrepInfo" style="font-size:9px;margin-top:4px">No passo 2, arraste o arquivo <b>SINAPI-' + ref + '-RJ-pronto.json.gz</b> (pasta Downloads), deixe marcado "Commit directly to the main branch" e clique em "Commit changes". A rotina confere e grava o mês em alguns minutos.</div>';
+    el.appendChild(d);
+    document.getElementById('sinapiZipPrep').onclick = function(){ preparar(ref).catch(function(e){ var i = document.getElementById('sinapiZipPrepInfo'); if(i) i.textContent = '❌ ' + e.message; }); };
+  }
+
+  async function preparar(ref){
+    if(!ultimo) throw new Error('importe o .zip de novo (a página foi recarregada).');
+    if(!window.CompressionStream) throw new Error('navegador sem CompressionStream: atualize o Chrome/Edge.');
+    var info = document.getElementById('sinapiZipPrepInfo');
+    if(info) info.textContent = '⏳ Preparando o arquivo...';
+    var d = { tipo: 'sinapi', geradoPor: 'Orçamento (navegador) ORC-SINAPI-ZIP', geradoEm: new Date().toISOString(), uf: 'RJ',
+      referencia: ultimo.r.referencia, planilha: ultimo.nome, insumos: ultimo.r.insumos, composicoes: ultimo.r.composicoes, compMap: ultimo.r.compMap };
+    var blob = await new Response(new Blob([JSON.stringify(d)]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
+    var nome = 'SINAPI-' + ref + '-RJ-pronto.json.gz';
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome;
+    document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+    if(info) info.innerHTML = '✅ Baixado <b>' + nome + '</b> (' + mb(blob.size) + '). Agora toque em "⬆ 2. Enviar ao site", arraste esse arquivo, deixe "Commit directly to the main branch" e clique em "Commit changes".';
+    return nome;
+  }
+
+
+  async function novo(fileList){
+    var files = Array.prototype.slice.call(fileList || []);
+    if(!files.length) return;
+    var zip = files.find(function(f){ return /\.zip$/i.test(f.name); });
+    var xlsx = files.find(function(f){ return /\.xlsx$|\.xls$/i.test(f.name); });
+    if(!zip && !xlsx) return F().processarArquivosSinapi(fileList);   // PDFs: caminho antigo
+    var f = zip || xlsx;
+    var avisa = function(t){ F().setStatusImport(t, 'info'); };
+    try{
+      var p = zip ? await planilhaDoZip(f, avisa) : await lerPlanilha(f, avisa);
+      var r = p.r;
+      var ref = refDe(r.referencia) || refDoNome(f.name);
+      var meta = { origem: 'importado', referencia: r.referencia || (ref ? rotulo(ref) : '?'), localidade: r.localidade || 'RJ', importadoEm: new Date().toLocaleString('pt-BR'), arquivo: f.name };
+      await F().aplicarDadosSinapi(r.insumos, r.composicoes, r.compMap, meta);
+      await F().persistirSinapiImportado(r.insumos, r.composicoes, r.compMap, meta);
+      if(window.BancoMensal){ window.BancoMensal.salvarEscolha('sinapi', 'importado'); window.BancoMensal.atualizarSeletor('sinapi'); }
+      ultimo = { nome: p.nome, r: r, ref: ref };
+      F().setStatusImport('✅ ' + (zip ? f.name + ' → ' + p.nome : f.name) + ': SINAPI RJ ' + (ref ? rotulo(ref) : (r.referencia || '')) + ' — ' +
+        F().fmtNum(r.insumos.length) + ' insumos + ' + F().fmtNum(r.composicoes.length) + ' composições (' + F().fmtNum(Object.keys(r.compMap).length) +
+        ' com insumos detalhados). Banco em uso e salvo neste navegador.', 'ok');
+      if(souAdm() && ref) caixaAdmin(ref, await noSite(ref));
+    }catch(err){
+      console.error(err);
+      F().setStatusImport('❌ ' + f.name + ': ' + err.message, 'erro');
+    }
+  }
+  window.__processarSinapiZip = novo;
+
+  function ajustarTela(){
+    var inp = document.getElementById('fileSinapiPDF');
+    if(inp) inp.setAttribute('accept', '.zip,.xlsx,.xls,.pdf');
+    var b = document.querySelector('#barSinapi button.btn-primary');
+    if(b && !b.dataset.zip){
+      b.dataset.zip = '1';
+      b.textContent = '📥 Atualizar SINAPI (.zip da Caixa ou XLSX)';
+      b.title = 'Escolha o arquivo SINAPI-AAAA-MM-formato-xlsx.zip como veio da Caixa (não precisa descompactar): o programa abre o .zip e usa a planilha "Referência" (abas ISD/ICD/CSD/CCD/Analítico). Também aceita a planilha .xlsx já descompactada ou os PDFs.';
+    }
+  }
+  ajustarTela();
+  document.addEventListener('DOMContentLoaded', ajustarTela);
+  setTimeout(ajustarTela, 1500);
+
+  /* ?sinapi=zip (link do agente "🔄 Atualizações"): mostra a barra da SINAPI e abre a escolha do arquivo */
+  if(/[?&]sinapi=zip/.test(location.search)){
+    window.addEventListener('tc-orc-pronto', function(){
+      setTimeout(function(){
+        try{ if(window.definirFonteDados) window.definirFonteDados('SINAPI'); }catch(e){}
+        var bar = document.getElementById('barSinapi'); if(bar && bar.scrollIntoView) bar.scrollIntoView({ block: 'center' });
+        F().setStatusImport('📦 Toque em "📥 Atualizar SINAPI (.zip da Caixa ou XLSX)" e escolha o SINAPI-AAAA-MM-formato-xlsx.zip que você baixou (sem descompactar).', 'info');
+      }, 800);
+    });
+  }
+
+  window.__sinapiZip = { refDe: refDe, entradas: entradas, preparar: preparar, ultimo: function(){ return ultimo; } };
 })();
 </script>
 <!-- ESP-V1:INICIO (gerado por scripts/orcamento2/build.py; editar especialista.js) -->
