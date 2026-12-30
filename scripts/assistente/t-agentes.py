@@ -86,7 +86,7 @@ def local():
                         if pg.locator('.tca-tz').count(): erro(onde, 'usuário comum viu os botões de trazer banco')
                         pg.evaluate("window.TC_USUARIO={admin:true};document.querySelector('[data-nov]').click()"); pg.wait_for_timeout(700)
                         falta = pg.locator('.tca-ia').last.inner_text().count('ainda não entrou'); L = pg.locator('.tca-tz a').evaluate_all('e=>e.map(x=>x.href)')
-                        if len(L) != 2 * falta or any(not (x.startswith('https://www.caixa.gov.br/Downloads/') or x.startswith('https://controladoria.prefeitura.rio/') or '/upload/main/bancos-entrada/' in x) for x in L): erro(onde, f'botões de trazer banco: {falta} em falta, {L}')
+                        if len(L) != 2 * falta or any(not (x.startswith('https://www.caixa.gov.br/Downloads/') or x.startswith('https://controladoria.prefeitura.rio/') or '/upload/main/bancos-entrada/' in x or '/orcamento/?sinapi=zip' in x or (prog.startswith('orcamento') and x.endswith('#'))) for x in L): erro(onde, f'botões de trazer banco: {falta} em falta, {L}')
                         pg.evaluate("window.TC_USUARIO={admin:false}")
 
                     def pergunta(q):
