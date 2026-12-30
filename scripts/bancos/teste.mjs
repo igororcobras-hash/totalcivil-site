@@ -214,13 +214,21 @@ await caso('pasta bancos-entrada: SINAPI .zip e os 2 ZIPs do SCO viram meses gra
   if(!/gravado SINAPI 09\/2026/.test(r.stdout) || !/gravado SCO 09\/2026/.test(r.stdout)) throw new Error(r.stdout);
   return 'SINAPI ' + s.composicoes + ' composições, SCO ' + c.itens + ' itens';
 });
+
+// BANCOS-04: os testes de "mês errado" usam 11/2026; o site já tem esse mês de verdade (30/12/2026),
+// então a cópia do índice para o teste tira 11/2026 antes, para "gravou" significar que ESTE teste gravou.
+function semMes(pasta, ref){
+  const f = path.join(pasta, 'indice.json'), ind = JSON.parse(fs.readFileSync(f, 'utf8'));
+  ['sinapi', 'sco'].forEach(k => { ind[k] = (ind[k] || []).filter(x => x.ref !== ref); });
+  fs.writeFileSync(f, JSON.stringify(ind));
+}
 await caso('pasta bancos-entrada com mês errado no nome é barrada e não grava', false, async () => {
   const { spawnSync } = await import('node:child_process');
   const { createRequire } = await import('node:module');
   const fflate = createRequire(import.meta.url)('fflate');
   const ent = path.join(tmp, 'entrada2'); fs.mkdirSync(ent, { recursive: true });
   fs.writeFileSync(path.join(ent, 'SINAPI-2026-11-formato-xlsx.zip'), Buffer.from(fflate.zipSync(Object.fromEntries(planilhaSinapi().map(a => [a.nome, new Uint8Array(a.buf)])))));
-  const dados3 = path.join(tmp, 'dados3'); fs.cpSync(path.join(RAIZ, 'orcamento', 'dados'), dados3, { recursive: true });
+  const dados3 = path.join(tmp, 'dados3'); fs.cpSync(path.join(RAIZ, 'orcamento', 'dados'), dados3, { recursive: true }); semMes(dados3, '2026-11');
   const r = spawnSync(process.execPath, [path.join(RAIZ, 'scripts', 'bancos', 'atualizar.mjs'), '--entrada', ent, '--so-entrada'],
     { env: Object.assign({}, process.env, { BANCOS_PASTA_DADOS: dados3, GITHUB_STEP_SUMMARY: '' }), encoding: 'utf8' });
   const ind = JSON.parse(fs.readFileSync(path.join(dados3, 'indice.json'), 'utf8'));
@@ -258,7 +266,7 @@ await caso('arquivo pronto com mês diferente do nome é barrado', false, async 
   const { spawnSync } = await import('node:child_process');
   const ent = path.join(tmp, 'entrada5'); fs.mkdirSync(ent, { recursive: true });
   fs.writeFileSync(path.join(ent, 'SINAPI-2026-11-RJ-pronto.json.gz'), await prontoDe('09/2026'));
-  const dados5 = path.join(tmp, 'dados5'); fs.cpSync(path.join(RAIZ, 'orcamento', 'dados'), dados5, { recursive: true });
+  const dados5 = path.join(tmp, 'dados5'); fs.cpSync(path.join(RAIZ, 'orcamento', 'dados'), dados5, { recursive: true }); semMes(dados5, '2026-11');
   const r = spawnSync(process.execPath, [path.join(RAIZ, 'scripts', 'bancos', 'atualizar.mjs'), '--entrada', ent, '--so-entrada'],
     { env: Object.assign({}, process.env, { BANCOS_PASTA_DADOS: dados5, GITHUB_STEP_SUMMARY: '' }), encoding: 'utf8' });
   if(r.status === 0) throw new Error('devia sair com erro');
