@@ -15554,6 +15554,7 @@ setInterval(function(){ try{ garantirBtnInstr(); }catch(e){} }, 1200);
     for(i = 0; i < meta.nDipr; i++) dipr = dipr.concat(JSON.parse(docs['dipr_' + pad(i)].dados));
     for(i = 0; i < meta.nIns; i++) ins = ins.concat(JSON.parse(docs['ins_' + pad(i)].dados));
     for(i = 0; i < meta.nComp; i++) Object.assign(comp, JSON.parse(docs['comp_' + pad(i)].dados));
+    if(!dipr.length || jaTemEmopLocal() || await temEmopGravada()) return false;   /* ORC-EMOP-LOCAL: cópia vazia ou EMOP local = não troca */
     await window.aplicarDadosEmop(dipr, ins, comp, { origem: 'nuvem-admin', importadoEm: meta.gravadoEm });
     setInfo('EMOP • ' + fmtN(dipr.length) + ' serviços • da nuvem (cópia antiga, só administradores)');
     return true;
@@ -15630,6 +15631,10 @@ setInterval(function(){ try{ garantirBtnInstr(); }catch(e){} }, 1200);
   }
 
   function jaTemEmopLocal(){ var mt = window._emopImportMeta; return !!(mt && mt.origem === 'importado'); }
+  async function temEmopGravada(){
+    try{ if(!window.SchuelerDB) return false; var r = await window.SchuelerDB.get('settings', 'emopDiprOverride'); return !!(r && r.value && r.value.length); }
+    catch(e){ return false; }
+  }
 
   async function aoEntrar(){
     if(!souAdm()) return;
@@ -15652,9 +15657,14 @@ setInterval(function(){ try{ garantirBtnInstr(); }catch(e){} }, 1200);
     }
     setTimeout(async function(){
       try{
-        if(jaTemEmopLocal()) return;
+        /* ORC-EMOP-LOCAL (30/12/2026): a EMOP importada neste navegador NUNCA é trocada pela da nuvem.
+           Antes a conferência era feita uma vez só, antes de ler a nuvem; se a EMOP do navegador terminasse
+           de carregar no meio da leitura, a resposta da nuvem (cópia antiga vazia) a substituía e o
+           programa ficava "EMOP não incluída". Agora confere o banco do navegador antes e depois. */
+        if(jaTemEmopLocal() || await temEmopGravada()) return;
         if(window._emopImportMeta && window._emopImportMeta.origem === 'nuvem-admin') return;
         var lista = await listarMeses();
+        if(jaTemEmopLocal() || await temEmopGravada()) return;
         if(lista.length) await carregarMes(lista[0].mes);
         else await carregarCopiaAntiga();
       }catch(e){ console.error('[EMOP-MESES] não carregou da nuvem:', e); }
@@ -15683,6 +15693,7 @@ setInterval(function(){ try{ garantirBtnInstr(); }catch(e){} }, 1200);
         if(!lista.length) return;
         var mes = lista[0].mes;
         var mt = window._emopImportMeta;
+        if(mt && mt.origem === 'importado') return;   /* ORC-EMOP-LOCAL: a EMOP importada aqui fica; outro mês, pelo "📅 Mês" */
         if(!(mt && mt.origem === 'nuvem-admin' && mt.mes === mes)){
           if(localStorage.getItem('tc_emop_adm_mes') !== mes) await M.carregarMes(mes);
         }
