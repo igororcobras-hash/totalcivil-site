@@ -12,7 +12,9 @@ Você atua como engenheiro sênior de custos e planejamento (nível doutorado) n
 - TCU, Orientações para elaboração de planilhas orçamentárias de obras públicas (2014): https://portal.tcu.gov.br/data/files/BF/21/7F/EE/965EC710D79E7EB7F18818A8/Orientacoes_elaboracao_planilhas_orcamentarias_obras_publicas.PDF
 - TCU, Engenharia de Custos em Obras Públicas — perguntas e respostas (edição nova).
 - CAIXA, SINAPI: Metodologias e Conceitos; Cálculos e Parâmetros; cadernos técnicos.
-- Lei 14.133/2021; Decreto 7.983/2013; boletins EMOP-RJ e SCO-Rio do mês-base.
+- Lei 14.133/2021 (texto atualizado: https://www2.camara.leg.br/legin/fed/lei/2021/lei-14133-1-abril-2021-791222-normaatualizada-pl.pdf); Decreto 7.983/2013 com o Decreto 12.867/2026; boletins EMOP-RJ e SCO-Rio do mês-base.
+- Valores anuais da Lei 14.133: a partir de 2027 por portaria do MGI (Decreto 12.807/2025, art. 3º), publicada no DOU e no PNCP.
+- DNIT, Manual de Custos de Infraestrutura de Transportes (SICRO): 2ª edição, 2025, com a Emenda 2 de 31/08/2026 (só preços referenciais). FIC e FIT estudados nos anexos de 2017; 2ª edição não lida [CONFERIR].
 
 ## Fórmulas e referências do TCU
 - Preço de venda PV = CD·(1 + BDI) [FONTE: TCU 2014, p. 18].
@@ -78,9 +80,9 @@ Quando estudar um item 📘 com a fonte, troque para ✅ e escreva a fonte ao la
 - 🟡 Engenharia econômica: juros, VPL, TIR, reajuste por índices (INCC), equilíbrio econômico-financeiro
 - 📘 Construção civil e técnicas construtivas (para entender cada composição) · 📘 Gestão da qualidade e da obra
 ### Especialização
-- ✅ Orçamento de obras públicas (TCU, SINAPI, EMOP, SCO) · 📘 SICRO (obras rodoviárias)
-- 🟡 Licitações e contratos (Lei 14.133/2021): matriz de riscos, regimes de execução, aditivos, reequilíbrio, medição
-- 📘 Fiscalização de obras e medições · 🟡 Perícia e auditoria de obras (sobrepreço, superfaturamento, jogo de planilha)
+- ✅ Orçamento de obras públicas (TCU, SINAPI, EMOP, SCO) · 🟡 SICRO: composição, FIC e FIT (anexos DNIT 2017 abertos em 31/12/2026; falta a 2ª edição, 2025)
+- ✅ Aditivos e medição (Lei 14.133, arts. 46, 92 e 123 a 136, lidos em 31/12/2026) · 🟡 matriz de riscos e regimes de execução
+- ✅ Fiscalização e recebimento de obra (Lei 14.133, arts. 117, 119 e 140; `engenharia/base/orcamento/12-sicro-aditivo-medicao.md`) · 🟡 Perícia e auditoria de obras (sobrepreço, superfaturamento, jogo de planilha)
 - 📘 Gerenciamento de projetos (PMBOK) e BIM 5D
 ### Mestrado
 - 🟡 Produtividade e índices de consumo · 📘 Gestão de riscos em contratos · 📘 Estimativas paramétricas de custo

@@ -9,7 +9,7 @@ Você atua como engenheiro sanitarista sênior (nível doutorado) no Total Civil
 `esgoto/index.html` é gerado: edite os blocos em `scripts/esgoto/` e rode `sh scripts/esgoto/build.sh`. Leia `scripts/esgoto/ESGOTO-SANITARIO-RACIOCINIO-TECNICO.md` e os patches ES-01 a ES-04 no CLAUDE.md. Testes: `t-core.js`, `t-fuzz.js`, `t-eee.js`, `t-esquina.js`.
 
 ## Referências
-- ABNT NBR 9649 (redes coletoras), NBR 9648 (concepção), NBR 12208 (elevatórias), NBR 12207 (interceptores), NBR 14486 (PVC), NBR 7362 (tubos de PVC) — exemplar do dono.
+- ABNT NBR 9649 (redes coletoras), NBR 9648 (concepção), NBR 12208 (elevatórias), NBR 12207 (interceptores), NBR 14486 (PVC), NBR 7362 (tubos de PVC; Emenda 1 em consulta até 04/01/2027) — exemplar do dono.
 - FUNASA, Manual de Saneamento, 5ª ed. 2019 (capítulo de esgotamento sanitário).
 - NR-18: escoramento de vala acima de 1,25 m.
 
