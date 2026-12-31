@@ -17991,7 +17991,7 @@ body:not([data-v2tema="site"]) .v2-marca{background:color-mix(in srgb,var(--v2-h
 (function () {
   'use strict';
   /* ORC2-ESP-04 (18/12/2026): valores por ANO.
-     DISPENSA (art. 75, I): ANO NOVO = acrescentar a linha do decreto publicado (art. 182; divulgado no PNCP).
+     DISPENSA (art. 75, I): ANO NOVO = acrescentar a linha da portaria do MGI (art. 182; Decreto 12.807/2025, art. 3º; divulgada no DOU e no PNCP).
      Enquanto o ano corrente não tiver linha, o programa usa o último ano cadastrado e AVISA.
      CPRB das obras (Lei 14.973/2024, reoneração gradual): 3,60 % em 2025, 2,70 % em 2026, 1,80 % em 2027, extinta em 2028. */
   var DISPENSA = {
@@ -18173,7 +18173,7 @@ body:not([data-v2tema="site"]) .v2-marca{background:color-mix(in srgb,var(--v2-h
       'Inexequível (Lei 14.133, art. 59, § 4º): proposta abaixo de 75 % = ' + R(i75) + ' (desconto acima de 25 %).',
       'Garantia adicional (art. 59, § 5º): proposta abaixo de 85 % = ' + R(g85) + ' (desconto acima de 15 %); a garantia adicional é a diferença entre o orçado e a proposta.'];
     LEI = lei(anoAtual());
-    if (!LEI.oficial) o.push('ATENÇÃO — o valor de dispensa de ' + LEI.anoPedido + ' ainda não está cadastrado no programa (o decreto de atualização sai no início do ano e é divulgado no PNCP, art. 182). Abaixo vai o valor de ' + LEI.ano + '; confira o valor oficial de ' + LEI.anoPedido + ' antes de enquadrar uma dispensa.');
+    if (!LEI.oficial) o.push('ATENÇÃO — o valor de dispensa de ' + LEI.anoPedido + ' ainda não está cadastrado no programa (a atualização sai na virada do ano, por portaria do Ministério da Gestão, e é divulgada no PNCP, art. 182). Abaixo vai o valor de ' + LEI.ano + '; confira o valor oficial de ' + LEI.anoPedido + ' antes de enquadrar uma dispensa.');
     if (v <= LEI.dispensaObras) o.push('O valor está dentro do limite de dispensa por valor para obras e serviços de engenharia em ' + LEI.ano + ' (' + R(LEI.dispensaObras) + ', art. 75, I; ' + LEI.norma + '), somando tudo o que o órgão contratar da mesma natureza no exercício (art. 75, § 1º).');
     else o.push('Acima do limite de dispensa por valor de obras em ' + LEI.ano + ' (' + R(LEI.dispensaObras) + ', ' + LEI.norma + '): precisa de licitação (salvo outra hipótese legal de contratação direta).');
     return o.join('\n');
@@ -18198,6 +18198,28 @@ body:not([data-v2tema="site"]) .v2-marca{background:color-mix(in srgb,var(--v2-h
     });
     o.push('Confira no edital se o desconto é linear, a regra de arredondamento e se há preço máximo por item. Esta simulação não altera o orçamento.');
     return o.join('\n');
+  }
+
+  /* ORC2-ESP-06: desconto depois do aditivo (Lei 14.133, art. 128), em centavos inteiros */
+  function descontoAditivo(r0, c0, r1, c1) {
+    var a = [r0, c0, r1, c1].map(function (x) { return Math.round(Number(x) * 100); });
+    if (a.some(function (x) { return !(x > 0); })) throw new Error('Os quatro valores precisam ser maiores que zero.');
+    var max = Number(BigInt(a[2]) * BigInt(a[1]) / BigInt(a[0]));
+    return { antes: (1 - a[1] / a[0]) * 100, depois: (1 - a[3] / a[2]) * 100, max: max / 100, excesso: Math.max(0, a[3] - max) / 100, variacao: (a[3] / a[1] - 1) * 100 };
+  }
+  function aditivo(q) {
+    var m = String(q || '').match(/\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+,\d{2}/g) || [], T = totais();
+    if (m.length !== 4) return 'Desconto depois do aditivo (Lei 14.133, art. 128): o desconto do contrato não pode diminuir a favor da empresa.\n' +
+      'Preciso de quatro valores totais, com BDI e na mesma data-base (sem reajuste):\n1. Referência antes do aditivo (orçamento da Administração)\n2. Contrato antes do aditivo\n3. Referência depois do aditivo (as quantidades novas com os preços da Administração)\n4. Contrato depois do aditivo\n' +
+      (T.com ? 'O orçamento aberto soma ' + R(T.com) + ' com BDI: veja qual dos quatro ele é.\n' : '') +
+      'Escreva a pergunta com os quatro valores nesta ordem. Exemplo: "Confira o desconto do aditivo: 200.000,00; 176.000,00; 240.000,00; 220.000,00". Ou use a 🧮 Calculadora › Desconto depois do aditivo.';
+    var v = m.map(function (x) { return parseFloat(x.replace(/\./g, '').replace(',', '.')); }), d = descontoAditivo(v[0], v[1], v[2], v[3]);
+    return ['Desconto depois do aditivo (Lei 14.133, art. 128):',
+      '• Antes: referência ' + R(v[0]) + ', contrato ' + R(v[1]) + ' → desconto ' + P(d.antes, 4),
+      '• Depois: referência ' + R(v[2]) + ', contrato ' + R(v[3]) + ' → desconto ' + P(d.depois, 4),
+      '• Contrato máximo para manter o desconto: ' + R(d.max),
+      d.excesso > 0 ? '• NÃO ATENDE: passa ' + R(d.excesso) + ' do máximo. Reduza preços ou quantidades do aditivo até o contrato ficar em ' + R(d.max) + '.' : '• ATENDE: o desconto não diminuiu.',
+      '• Variação líquida do contrato: ' + P(d.variacao) + '. O limite de 25 % ou 50 % (art. 125) é conferido à parte: some os acréscimos e as supressões separados, sobre o valor inicial atualizado.'].join('\n');
   }
 
   /* ===== Administração local (ORC2-ESP-03): TCU 2622/2013 (% no custo direto) + EMOP 05.100.0900 até 5 % ===== */
@@ -18291,6 +18313,9 @@ body:not([data-v2tema="site"]) .v2-marca{background:color-mix(in srgb,var(--v2-h
     { id: 'desconto', nome: 'Simulação de desconto linear', botao: '🏷️ Simular desconto', dica: 'Total refeito item a item com 5 a 25 % (ou o % que você perguntar)',
       palavras: ['desconto', 'abatimento', 'quanto fica', 'proposta com', 'lance de'], rodar: desconto,
       pergunta: 'Explique a simulação de desconto do meu orçamento: até onde posso ir com segurança e o que preciso para provar a exequibilidade.' },
+    { id: 'aditivo', nome: 'Desconto depois do aditivo (art. 128)', botao: '📐 Desconto no aditivo', dica: 'Confere se o aditivo reduziu o desconto do contrato (jogo de planilha)',
+      palavras: ['aditivo', 'aditamento', 'art 128', 'art. 128', 'jogo de planilha'], rodar: aditivo,
+      pergunta: 'Explique a conferência do desconto depois do aditivo (art. 128), de onde tiro cada valor e o que fazer se não atender.' },
     { id: 'limites', nome: 'Limites da proposta e da dispensa', botao: '📏 Limites da proposta', palavras: ['inexequ', '75', '85', 'garantia', 'desconto max', 'lance', 'dispensa', 'limite'], rodar: limites,
       pergunta: 'Explique os limites de inexequibilidade, a garantia adicional e se cabe dispensa para o valor do meu orçamento.' }
   ];
@@ -18305,7 +18330,7 @@ body:not([data-v2tema="site"]) .v2-marca{background:color-mix(in srgb,var(--v2-h
     '- Conta de total, desconto, ABC ou BDI: use só os RESULTADOS DO PROGRAMA. Outras fórmulas: explique as variáveis e unidades e indique o botão 🧮 Calculadora.\n' +
     '- Regras do programa: sem erros de cálculo; entre onerado e desonerado vai à licitação o de menor preço; item parecido com outro é complementar ao de preço inferior antes de ser chamado de duplicado; documentos seguem os modelos do órgão do usuário.';
   window.TC_ASSIST_EXEMPLO = 'Ex.: posso usar EMOP com recurso federal? Meu BDI está bom?';
-  window.orc2Especialista = { resumo: resumo, conferir: conferir, abc: abc, bdiTcu: bdiTcu, limites: limites, adminLocal: adminLocal, desconto: desconto, comDesconto: comDesconto, totais: totais, LEI: LEI };
+  window.orc2Especialista = { resumo: resumo, conferir: conferir, abc: abc, bdiTcu: bdiTcu, limites: limites, adminLocal: adminLocal, desconto: desconto, comDesconto: comDesconto, aditivo: aditivo, descontoAditivo: descontoAditivo, lei: lei, totais: totais, LEI: LEI };
 })();
 
 </script>

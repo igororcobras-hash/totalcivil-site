@@ -102,6 +102,10 @@
       f: function (v) { para(v.I < 100, 'Tributos abaixo de 100 %.'); return [['BDI', ((1 + (v.AC + v.SG + v.R) / 100) * (1 + v.DF / 100) * (1 + v.L / 100) / (1 - v.I / 100) - 1) * 100, '%']]; } },
     { id: 'reajuste', n: 'Reajuste por índice', g: ['orcamento', 'orcamento2', 'manutencao'], fx: 'R = V·(I − I₀)/I₀',
       c: [['V', 'Valor a reajustar (R$)', 100000], ['I0', 'Índice da data-base', 1000], ['I', 'Índice atual', 1050]], f: function (v) { return [['Reajuste', v.V * (v.I - v.I0) / v.I0, 'R$'], ['Valor reajustado', v.V * v.I / v.I0, 'R$']]; }, o: 'Conferir no contrato o índice, a data e o arredondamento.', casas: 2 },
+    { id: 'aditivo128', n: 'Desconto depois do aditivo', g: ['orcamento', 'orcamento2', 'manutencao'], fx: 'máximo = referência nova × contrato ÷ referência antiga (Lei 14.133, art. 128)',
+      c: [['r0', 'Referência antes, com BDI (R$)', 200000], ['c0', 'Contrato antes (R$)', 176000], ['r1', 'Referência depois (R$)', 240000], ['c1', 'Contrato depois (R$)', 220000]],
+      f: function (v) { var a = [v.r0, v.c0, v.r1, v.c1].map(function (x) { return Math.round(x * 100); }); para(a.every(function (x) { return x > 0; }), 'Os valores precisam ser maiores que zero.'); var m = Number(BigInt(a[2]) * BigInt(a[1]) / BigInt(a[0]));
+        return [['Desconto antes', (1 - a[1] / a[0]) * 100, '%'], ['Desconto depois', (1 - a[3] / a[2]) * 100, '%'], ['Contrato máximo', m / 100, 'R$'], ['Excesso', Math.max(0, a[3] - m) / 100, 'R$']]; }, o: 'Excesso maior que zero não atende. Use os quatro valores na mesma data-base, sem reajuste. O limite do art. 125 é conferido à parte.', casas: 2 },
     { id: 'price', n: 'Parcela fixa (tabela Price)', g: ['orcamento', 'orcamento2'], fx: 'A = P·i(1+i)ⁿ/[(1+i)ⁿ − 1]',
       c: [['P', 'Valor (R$)', 100000], ['i', 'Juros (% por período)', 1], ['n', 'Número de parcelas', 12]], f: function (v) { var i = v.i / 100, k = P(1 + i, v.n); return [['Parcela', v.P * i * k / (k - 1), 'R$']]; }, casas: 2 },
     { id: 'escada', n: 'Escada (Blondel)', g: ['residencial', 'visitas'], fx: '2e + p = 63,5 cm',

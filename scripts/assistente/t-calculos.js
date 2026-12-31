@@ -5,7 +5,7 @@ const OK = { viga_biapoiada: [60, 90, 6.48], viga_2vaos: [-31.25, 17.578125, 62.
   decourt: [1005.31, 628.319, 816.814], racional: [1166.667, 1.166667], kirpich: [23.1233], lamina_circular: [0.611187, 1.656849, null, 434.192], canal: [1.148545, 1.350785, 0.498507],
   sarjeta: [168.315, 3.33333], reservacao: [2160], risco: [63.9603], hazen: [1.131768, 4.143316], bomba: [9.055385, 12.311876], vazao_esgoto: [2.777778, 5], tanque_septico: [1975], dner: [43.591869],
   numero_n: [627647.39], terraplenagem: [100, 125], massa_asfaltica: [6, 0.3, 0.72], curva_simples: [72.794, 139.6263, 12.8356], parada: [84.571], gms: [-22.5], distancia: [1513.841], consumo_cimento: [363.79, 7.2758, 181.895],
-  bdi: [24.84195], reajuste: [5000, 105000], price: [8884.88], escada: [16, 18, 27.5], telhado: [104.4031], queda_mono: [25, 2.02273] };
+  bdi: [24.84195], reajuste: [5000, 105000], aditivo128: [12, 8.333333, 211200, 8800], price: [8884.88], escada: [16, 18, 27.5], telhado: [104.4031], queda_mono: [25, 2.02273] };
 let n = 0, mal = 0;
 for (const c of K.lista) {
   const r = K.rodar(c.id, Object.fromEntries(c.c.map(k => [k[0], k[2]]))).r; if (!OK[c.id]) { mal++; console.log('sem valor de teste', c.id); continue; }

@@ -309,7 +309,7 @@
     var ver = (q || 'LOE').split('').map(function (k) { return TEMAS[k]; });
     return fetch('/assistente-base/leis.json', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (J) {
       var n = J.normas.filter(function (x) { return ver.indexOf(x.tema) >= 0; }).slice(0, 8); if (!n.length) return '';
-      return '<div style="margin-top:8px"><b>Leis e decretos federais recentes</b></div><ul class="tca-nv">' + n.map(function (x) { return '<li><a href="' + (/^https:\/\/legis\.senado\.leg\.br\/norma\/\d+$/.test(x.link) ? x.link : '#') + '" target="_blank" rel="noopener">' + esc(x.nome) + '</a>: ' + esc(x.ementa.length > 220 ? x.ementa.slice(0, 220) + '…' : x.ementa) + '</li>'; }).join('') + '</ul><div class="tca-rod">Lista automática dos Dados Abertos do Senado, com a ementa oficial. Leia o texto da norma antes de aplicar.</div>';
+      return '<div style="margin-top:8px"><b>Leis, decretos e portarias federais recentes</b></div><ul class="tca-nv">' + n.map(function (x) { return '<li><a href="' + (/^https:\/\/(legis\.senado\.leg\.br\/norma\/\d+|www\.in\.gov\.br\/(en\/)?web\/dou\/-\/[\w.\/%-]+)$/.test(x.link) ? x.link : '#') + '" target="_blank" rel="noopener">' + esc(x.nome) + '</a>: ' + esc(x.ementa.length > 220 ? x.ementa.slice(0, 220) + '…' : x.ementa) + '</li>'; }).join('') + '</ul><div class="tca-rod">Lista automática dos Dados Abertos do Senado e das portarias do Ministério da Gestão, com a ementa oficial. Leia o texto da norma antes de aplicar.</div>';
     }).catch(function () { return ''; });
   }
   function atualizacoes(d) {

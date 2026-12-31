@@ -141,7 +141,11 @@
   function trecho(t, i, n) { return '“…' + t.slice(Math.max(0, i - 40), i + n + 25).replace(/\s+/g, ' ').trim() + '…”'; }
 
   /* ───────── leis, jurisprudência e normas ───────── */
+  /* limite de dispensa de obras por ano (art. 75, I); ano novo: acrescentar aqui e em DISPENSA (scripts/orcamento2/especialista.js) */
+  var LIM = { 2026: ['130.984,20', 'Decreto 12.807/2025'] };
+  var ANO = Math.max(2026, new Date().getFullYear()), VIG = LIM[ANO];
   var DISP = { '119.812,02': '2024 (Decreto 11.871/2023)', '125.451,15': '2025 (Decreto 12.343/2024)', '100.000,00': '2021 (texto original da lei)' };
+  Object.keys(LIM).forEach(function (a) { if (Number(a) !== ANO && (VIG || Number(a) < 2027)) DISP[LIM[a][0]] = a + ' (' + LIM[a][1] + ')'; });
   var LEIS = [
     { re: /lei\s*(?:federal\s*)?(?:n[.ºo°]*\s*)?8\.?666/gi, t: 'Lei 8.666/1993 está revogada', d: 'Revogada em 30/12/2023 pelo art. 193 da Lei 14.133/2021. Só vale para contrato assinado ou licitação aberta sob ela (arts. 190 e 191). Processo novo: Lei 14.133/2021.', q: 'Lei 14.133 obras' },
     { re: /lei\s*(?:federal\s*)?(?:n[.ºo°]*\s*)?10\.?520/gi, t: 'Lei 10.520/2002 (pregão) está revogada', d: 'Revogada em 30/12/2023 pelo art. 193 da Lei 14.133/2021. Processo novo cita a Lei 14.133/2021.', q: 'Lei 14.133 obras' },
@@ -156,7 +160,7 @@
     txt = String(txt || ''); var ach = [], m;
     LEIS.forEach(function (l) { l.re.lastIndex = 0; m = l.re.exec(txt); if (m) { var n = (txt.match(l.re) || []).length; ach.push({ area: 'jur', st: 'erro', t: l.t, d: l.d + ' Aparece ' + n + ' vez(es).', on: trecho(txt, m.index, m[0].length), q: l.q }); } });
     NORMAS.forEach(function (l) { l.re.lastIndex = 0; while ((m = l.re.exec(txt))) { var viz = txt.slice(m.index, m.index + m[0].length + 8); if (l.ok.test(viz)) continue; ach.push({ area: 'nor', st: 'aviso', t: l.t, d: l.d + (m[1] ? ' O documento cita a de ' + m[1] + '.' : ' O documento não diz a edição.'), on: trecho(txt, m.index, m[0].length), q: l.t }); break; } });
-    Object.keys(DISP).forEach(function (v) { var i = txt.indexOf(v); if (i < 0 || !/dispensa|art\.?\s*75/i.test(txt.slice(Math.max(0, i - 250), i + 250))) return; ach.push({ area: 'jur', st: 'erro', t: 'Limite de dispensa de outro ano: R$ ' + v, d: 'Esse valor é de ' + DISP[v] + '. Para obras em 2026 o limite é R$ 130.984,20 (Decreto 12.807/2025). Em ano novo, confira o decreto vigente.', on: trecho(txt, i, v.length), q: 'dispensa obras valor' }); });
+    Object.keys(DISP).forEach(function (v) { var i = txt.indexOf(v); if (i < 0 || !/dispensa|art\.?\s*75/i.test(txt.slice(Math.max(0, i - 250), i + 250))) return; ach.push({ area: 'jur', st: 'erro', t: 'Limite de dispensa de outro ano: R$ ' + v, d: 'Esse valor é de ' + DISP[v] + '. ' + (VIG ? 'Para obras em ' + ANO + ' o limite é R$ ' + VIG[0] + ' (' + VIG[1] + ').' : 'Confira o limite de ' + ANO + ' na portaria do Ministério da Gestão.') + ' Processo do ano anterior segue o limite daquele ano.', on: trecho(txt, i, v.length), q: 'dispensa obras valor' }); });
     if (/\bverba\b/i.test(txt) && /or[çc]amento|planilha|composi/i.test(txt)) { m = /\bverba\b/i.exec(txt); ach.push({ area: 'jur', st: 'aviso', t: 'O texto fala em "verba"', d: 'Se for unidade de item do orçamento, a Súmula TCU 258 exige composição do custo.', on: trecho(txt, m.index, 5), q: 'Súmula 258 verba' }); }
     var k = contas(txt); ach = ach.concat(k.ach);
     /* valor × extenso */

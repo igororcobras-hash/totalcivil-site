@@ -36,6 +36,7 @@ Palavras: item novo, preco novo, aditivo, art 127, servico novo, desconto do con
 Desconto global = 1 − (valor do contrato ÷ valor de referência da mesma planilha). Depois do aditivo, esse desconto não pode ficar menor a favor do contratado. Valor máximo do contrato = novo valor de referência × (1 − desconto original).
 Exemplo: item A, 100 un, referência R$ 1.000, contrato R$ 1.100; item B, 100 un, referência R$ 1.000, contrato R$ 660. Referência 200.000; contrato 176.000; desconto 12 %. O aditivo soma 40 un do item A: referência 240.000; contrato 220.000; desconto cai para 8,33 %. Máximo = 240.000 × 0,88 = R$ 211.200. Excesso de R$ 8.800.
 Repare: o acréscimo é de 44.000 ÷ 176.000 = 25 %, dentro do art. 125, e mesmo assim fere o art. 128.
+No programa: no Especialista, botão “Desconto no aditivo”, ou 🧮 Calculadora › Desconto depois do aditivo. [PROGRAMA]
 Faça a conta com referência e contrato na mesma data-base, sem misturar reajuste. Com recurso da União vale o Decreto 7.983, art. 14: a exceção do parágrafo único foi revogada em 2023. [FONTE: Lei 14.133, art. 128; Decreto 7.983/2013, art. 14]
 Palavras: jogo de planilha, desconto no aditivo, art 128, manter desconto, aditivo de quantidade, equilibrio, sobrepreco no aditivo, decreto 7.983
 

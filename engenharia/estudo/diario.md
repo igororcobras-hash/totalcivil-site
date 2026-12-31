@@ -36,7 +36,8 @@
 
 Descartado: FIT "só no transporte" em obra de implantação (slide de 2018 diverge do anexo do manual); acórdãos do TCU lidos só em resumo.
 
-### Impacto nos programas (decisão do dono)
-- Orçamento V1 e V2 e Equipe confere: incluir o limite de 2027 em `DISPENSA` (`scripts/orcamento2/especialista.js`) e trocar o texto e a lista `DISP` (`assistente-equipe.js`), depois de abrir a portaria no DOU. Rodar o build.
-- Rotina "Leis novas": o filtro lê só leis e decretos; a portaria do MGI não aparece nele.
-- Orçamento: não há conferência automática do art. 128 (desconto depois do aditivo) nem o banco SICRO.
+### Impacto nos programas (o dono liberou em 31/12/2026: "Pode publicar")
+- PENDENTE: limite de 2027 em `DISPENSA` (`scripts/orcamento2/especialista.js`) e em `LIM` (`assistente-equipe.js`). Falta conferir a Portaria MGI no Diário Oficial, que recusa leitura automática. Até lá os programas usam 2026 e avisam.
+- FEITO: a rotina "Leis novas" lê também as portarias do MGI (página do ministério).
+- FEITO: conferência do desconto depois do aditivo (art. 128) no especialista e na calculadora.
+- Fica fora: banco SICRO.
