@@ -1,8 +1,8 @@
 import mido, subprocess, numpy as np
 from scipy.io import wavfile
 from scipy.signal import butter, sosfilt, fftconvolve
-SR=48000; DUR=38.5; BPM=75; beat=60/BPM; bar=4*beat   # 3,2 s por compasso
-VO=[1.6,7.2,12.3,20.7,26.6,32.4]
+from tempo import *
+SR=48000; BPM=8*4*60/(B5+.6); beat=60/BPM; bar=4*beat   # 3,2 s por compasso
 # música original: D  A/C#  Bm  G  D  A  G A  D(clímax em 25,6 = compasso 9)  G  D  D
 ch=[(38,[62,66,69]),(37,[61,64,69]),(35,[62,66,71]),(31,[62,67,71]),(38,[62,66,69]),(33,[61,64,69]),(35,[62,66,71]),(31,[59,62,67]),
     (38,[62,66,69]),(33,[61,64,69]),(31,[59,62,67]),(38,[62,66,69])]
@@ -56,7 +56,7 @@ for i,t in enumerate(VO):
     d=len(rd(f'v{i+1}.wav')); s=int(t*SR); env[max(0,s-int(.25*SR)):s+d+int(.15*SR)]=1
 k=int(.35*SR); env=np.convolve(env,np.hanning(k)/np.hanning(k).sum(),'same'); g=.62*(1-env)+.235*env
 # fogos: estampido grave + crepitar, longe e abafados
-fx=np.zeros((N,2),np.float32); FG=[25.6,26.35,27.5,28.3,29.2,30.0,30.7,31.4]
+fx=np.zeros((N,2),np.float32); FG=[t-25+B5 for t in(25.6,26.35,27.5,28.3,29.2,30.0,30.7,31.4)]
 lp=butter(3,900,'low',fs=SR,output='sos'); bp=butter(2,[2200,7500],'band',fs=SR,output='sos')
 for j,t in enumerate(FG):
     q=int(1.9*SR); x=np.arange(q)/SR
@@ -66,8 +66,12 @@ for j,t in enumerate(FG):
     fx[s:e_,0]+=(y*(1-pan))[:e_-s]; fx[s:e_,1]+=(y*pan)[:e_-s]
 fx=fx+np.stack([fftconvolve(fx[:,k],np.repeat(ir[:,k],1))[:N] for k in range(2)],1)*.35
 fx/=np.abs(fx).max(); 
-mix=vz*1.0+mus*g[:,None]+fx*(.30*(1-env)+.13*env)[:,None]
-fo=np.ones(N); z=int(2.2*SR); fo[-z:]=np.cos(np.linspace(0,np.pi/2,z))**1.3; mix*=fo[:,None]
+wh=np.zeros((N,2),np.float32)              # sopro suave nas passagens de cena
+for t,d,p in((B2,.8,.5),(TA,.5,.35),(B4,.95,.35),(B5,1.,.6)):
+    q=int(d*SR); x=np.linspace(0,1,q); z=rng.normal(size=q); lo=sosfilt(butter(2,[220,900],'band',fs=SR,output='sos'),z); hi=sosfilt(butter(2,[900,3800],'band',fs=SR,output='sos'),z)
+    y=(lo*(1-x)+hi*x*.6)*np.sin(np.pi*x)**2.2; s=int((t-d*.55)*SR); wh[s:s+q,0]+=y*(p+(1-2*p)*x); wh[s:s+q,1]+=y*(1-p-(1-2*p)*x)
+wh/=np.abs(wh).max(); mix=wh*.085+vz*1.0+mus*g[:,None]+fx*(.30*(1-env)+.13*env)[:,None]
+fo=np.ones(N); z=int(1.5*SR); fo[-z:]=np.cos(np.linspace(0,np.pi/2,z))**1.3; mix*=fo[:,None]
 wavfile.write('mix.wav',SR,(mix/np.abs(mix).max()*.95).astype(np.float32))
 for nm,a in(('voz',vz),('mus',mus*g[:,None])):
     sel=env>.95; print(nm,'rms sob voz dB',round(20*np.log10(np.sqrt((a[sel]**2).mean())),1))
