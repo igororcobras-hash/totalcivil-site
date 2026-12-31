@@ -1,0 +1,30 @@
+name: Ano Novo - gerar vozes do video
+# Roda só na branch ano-novo-video (não publica o site).
+on:
+  push:
+    branches: [ano-novo-video]
+    paths:
+      - 'scripts/marketing/ano-novo/gerar_voz.py'
+      - '.github/workflows/ano-novo-video-voz.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  vozes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install edge-tts
+      - name: Gerar as narrações
+        working-directory: scripts/marketing/ano-novo
+        run: python gerar_voz.py
+      - name: Guardar os áudios na branch
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add scripts/marketing/ano-novo/audio
+          git commit -m "Ano Novo: audios da narracao do video" || echo "nada novo"
+          git push origin HEAD:ano-novo-video
