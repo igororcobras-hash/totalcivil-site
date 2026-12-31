@@ -3,12 +3,12 @@ import asyncio, os
 import edge_tts
 T, A, F = "pt-BR-ThalitaMultilingualNeural", "pt-BR-AntonioNeural", "pt-BR-FranciscaNeural"
 CENAS = [
- (T, "-6%", "Toda obra começa do mesmo jeito: com alguém que decide construir."),
- (A, "-6%", "E hoje começam trezentos e sessenta e cinco dias para construir."),
- (T, "-4%", "Que em dois mil e vinte e sete os seus projetos saiam do papel, as contas fechem de primeira, e cada obra termine no prazo."),
- (F, "-4%", "E que não falte saúde, segurança no canteiro, e um bom café."),
- (A, "-4%", "Feliz Ano Novo! É o que deseja o Total Civil."),
- (T, "-4%", "Total Civil. Programas de engenharia, direto no navegador."),
+ (T, "+10%", "Toda obra começa do mesmo jeito: com alguém que decide construir."),
+ (A, "+10%", "E hoje começam trezentos e sessenta e cinco dias para construir."),
+ (T, "+10%", "Que em dois mil e vinte e sete os seus projetos saiam do papel, as contas fechem de primeira, e cada obra termine no prazo."),
+ (F, "+10%", "E que não falte saúde, segurança no canteiro, e um bom café."),
+ (A, "+10%", "Feliz Ano Novo! É o que deseja o Total Civil."),
+ (T, "+10%", "Total Civil. Engenharia direto no navegador."),
 ]
 async def main():
     os.makedirs("audio", exist_ok=True)
