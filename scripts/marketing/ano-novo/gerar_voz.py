@@ -3,8 +3,8 @@ import asyncio, os
 import edge_tts
 T, A, F = "pt-BR-ThalitaMultilingualNeural", "pt-BR-AntonioNeural", "pt-BR-FranciscaNeural"
 CENAS = [
- (T, "-6%", "Todo projeto começa do mesmo jeito: com uma ideia, e uma folha em branco."),
- (A, "-6%", "Hoje, a folha em branco tem trezentos e sessenta e cinco dias."),
+ (T, "-6%", "Toda obra começa do mesmo jeito: com alguém que decide construir."),
+ (A, "-6%", "E hoje começam trezentos e sessenta e cinco dias para construir."),
  (T, "-4%", "Que em dois mil e vinte e sete os seus projetos saiam do papel, as contas fechem de primeira, e cada obra termine no prazo."),
  (F, "-4%", "E que não falte saúde, segurança no canteiro, e um bom café."),
  (A, "-4%", "Feliz Ano Novo! É o que deseja o Total Civil."),
