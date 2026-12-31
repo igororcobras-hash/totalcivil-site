@@ -52,12 +52,13 @@ async function lerMGI(ano) {
   const l = portarias(await r.text()); if (!l.length) throw new Error('nenhuma portaria reconhecida na página');
   return l;
 }
+const FORA = /alienacao|bens? imove|imovel|orcamento de investimento/;   // venda de imóvel da União e estatais: não é obra
 async function doMGI(ano, antigas) {
-  const v = new Map(antigas.map(x => [x.id, x]));
+  const v = new Map(antigas.filter(x => !FORA.test(sem(x.ementa))).map(x => [x.id, x]));
   for (const a of [ano, ano - 1]) try {
     const l = await lerMGI(a); if (!l) { console.log('Portarias do MGI ' + a + ': página ainda não existe.'); continue; }
     console.log('Portarias do MGI ' + a + ': ' + l.length + ' lidas.');
-    for (const x of l) { const t = tema(x.ementa); if (x.data && (t === TEMAS[0][0] || t === TEMAS[1][0])) v.set(x.id, { id: x.id, nome: x.nome, data: x.data, tema: t, ementa: x.ementa, link: x.link }); }
+    for (const x of l) { const t = tema(x.ementa); if (x.data && !FORA.test(sem(x.ementa)) && (t === TEMAS[0][0] || t === TEMAS[1][0])) v.set(x.id, { id: x.id, nome: x.nome, data: x.data, tema: t, ementa: x.ementa, link: x.link }); }
   } catch (e) { console.log('AVISO portarias do MGI ' + a + ': ' + e.message + '. Mantidas as já gravadas.'); }
   return [...v.values()];
 }
