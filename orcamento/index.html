@@ -1022,6 +1022,8 @@ function mostrarSelecaoAmbiente(){ if (!_ambienteEscolhido) abrirSelecaoAmbiente
   <button class="btn btn-ghost" style="border:1px solid #26c6da" onclick="abrirConsolidacao()">📊 Consolidação</button>
   <button class="btn btn-ghost" style="border:1px solid #f59e0b" onclick="abrirModalCotacaoGeral()">📈 Cotação Quartis</button>
   <button class="btn btn-ghost" style="border:1px solid #f59e0b" id="btnCotacaoTodos" onclick="abrirCotacaoTodos()" title="Pesquisa os preços de mercado de todos os itens em uma IA (Gemini, ChatGPT, Grok, Meta AI...) e preenche com loja e link">🛒 Cotação de mercado (todos)</button>
+  <button class="btn btn-ghost" style="border:1px solid #0ea5e9" id="btnCotMenor" onclick="cotarTodosAuto('menor')" title="Pesquisa sozinho e usa o menor preço real, com link, para provar a exequibilidade">⚡ Menor preço (exequibilidade)</button>
+  <button class="btn btn-ghost" style="border:1px solid #0ea5e9" id="btnCotQuartis" onclick="cotarTodosAuto('quartis')" title="Pesquisa sozinho e calcula pelos quartis (mínimo de 3 preços por item)">⚡ Quartis</button>
   <button class="btn btn-ghost" style="border:1px solid #f59e0b" id="btnPedidoProposta" onclick="abrirPedidoProposta()" title="Envia, pelo seu e-mail, um pedido de proposta para até 10 fornecedores">📧 Pedido de proposta</button>
   <button class="btn btn-ghost" style="border:1px solid #7c3aed" onclick="abrirModalHistorico()">🕘 Histórico / Auditoria</button>
   <button class="btn btn-ghost" id="btnBackupPasta" style="border:1px solid #16a34a" onclick="configurarBackupPasta()">📁 Backup Automático</button>
@@ -1745,7 +1747,7 @@ function renderOrc(){
       const num=orc.slice(0,i+1).filter(x=>x.tipo==='ITEM').length; const isComp=COMP_MAP[l.codigo]; const isExp=expandedOrc.has(l.codigo);
       const btnComp=isComp? `<button class="btn" style="background:${isExp?'#0f172a':'#dcfce7'};color:${isExp?'white':'#14532d'};border:1px solid #22c55e;padding:2px 4px;font-size:8px" onclick="toggleOrcComp('${String(l.codigo).replace(/'/g,"\'")}')">${isExp?'▼':'📦'}${isComp.itens.length}</button>` : '';
       const mercado=l.mercado||''; const loja=l.mercado_loja||''; const link=l.mercado_link||''; const diff=mercado? (parseFloat(mercado)-parseFloat(l.custo)):null;
-      let mCell=''; if(mercado){ mCell=`<div><b>R$ ${parseFloat(mercado).toLocaleString('pt-BR',{minimumFractionDigits:2})}</b> <span style="font-size:8px;color:${diff>=0?'#dc2626':'#16a34a'}">${diff>=0?'+':''}${(diff/l.custo*100).toFixed(1)}%</span></div>${loja?`<div style="font-size:8px">${loja}</div>`:''}${link?`<a href="${link}" target="_blank" class="link-ref">🔗 fonte</a>`:''}<div><button class="btn-mercado-unico" style="margin-top:3px" onclick="buscarMercadoUnico(${l.id},'${String(l.descr).replace(/'/g,'').replace(/"/g,'').substring(0,60)}','${l.codigo}')">💰 Atualizar</button></div>`; } else { mCell=`<button class="btn-mercado-unico" onclick="buscarMercadoUnico(${l.id},'${String(l.descr).replace(/'/g,'').replace(/"/g,'').substring(0,60)}','${l.codigo}')">💰 Buscar Mercado</button><div style="font-size:7px;color:#94a3b8">1 clique: Google + valor e link</div>`; }
+      let mCell=''; if(mercado){ mCell=`<div><b>R$ ${parseFloat(mercado).toLocaleString('pt-BR',{minimumFractionDigits:2})}</b> <span style="font-size:8px;color:${diff>=0?'#dc2626':'#16a34a'}">${diff>=0?'+':''}${(diff/l.custo*100).toFixed(1)}%</span></div>${loja?`<div style="font-size:8px">${loja}</div>`:''}${link?`<a href="${link}" target="_blank" class="link-ref">🔗 fonte</a>`:''}<div><button class="btn-mercado-unico" style="margin-top:3px" onclick="buscarMercadoUnico(${l.id},'${String(l.descr).replace(/'/g,'').replace(/"/g,'').substring(0,60)}','${l.codigo}')">💰 Atualizar</button></div>`; } else { mCell=`<button class="btn-mercado-unico" onclick="buscarMercadoUnico(${l.id},'${String(l.descr).replace(/'/g,'').replace(/"/g,'').substring(0,60)}','${l.codigo}')">💰 Buscar Mercado</button><div style="font-size:7px;color:#94a3b8">1 clique: preço e link automáticos</div>`; }
       const isSel = (insertPosIndex===i);
       html+=`<tr class="${isExp?'expanded-row':''}${isSel?' row-insert-pos':''}" data-orc-idx="${i}"><td class="td-num-click" title="Clique para inserir novos itens APÓS esta linha" onclick="setInsertPos(${i})">${num}</td><td style="font-family:monospace;font-size:9px;cursor:${isComp?'pointer':''}" onclick="${isComp?`toggleOrcComp('${String(l.codigo).replace(/'/g,"\'")}')`:''}">${l.codigo}</td><td><input class="desc" value="${String(l.descr).replace(/"/g,'&quot;')}" oninput="up(${l.id},'descr',this.value)" onfocus="this.dataset.orig=this.value" onkeydown="if(event.key==='Escape'){event.preventDefault();cancelEditCelula(this);}"></td><td>${l.unid}</td><td><input type="text" inputmode="decimal" class="qty" data-id="${l.id}" value="${l.qtd}" placeholder="0" oninput="up(${l.id},'qtd',this.value)" onblur="upBlur(${l.id},'qtd',this.value)" onfocus="this.dataset.orig=this.value;this.select()" onkeydown="handleTabQtd(event, ${l.id})"></td><td style="background:#f1f5f9"><input type="text" inputmode="decimal" class="price" value="${l.custo}" placeholder="0" readonly tabindex="-1" style="background:#f1f5f9;border:none;cursor:not-allowed;color:#334155;font-weight:600" onfocus="this.blur()"></td><td style="background:#e0f2fe"><input type="text" inputmode="decimal" class="bdi-input" value="${l.bdi!==undefined?l.bdi:''}" placeholder="%" oninput="up(${l.id},'bdi',this.value)" onblur="upBlur(${l.id},'bdi',this.value)" onfocus="this.dataset.orig=this.value;this.select()"></td><td class="cost">R$ ${(((parseFloat(String(l.qtd).replace(',','.'))||0)*(parseFloat(String(l.custo).replace(',','.'))||0))).toLocaleString('pt-BR',{minimumFractionDigits:2})}</td><td class="cost" style="background:#e0f2fe;font-weight:800">R$ ${((parseFloat(String(l.qtd).replace(',','.'))||0)*(parseFloat(String(l.custo).replace(',','.'))||0)*(1+(parseFloat(String(l.bdi).replace(',','.'))||0)/100)).toLocaleString('pt-BR',{minimumFractionDigits:2})}</td><td style="background:#fffbeb;min-width:140px">${mCell}</td><td style="display:flex;gap:2px">${btnComp}<button class="btn btn-ghost" style="padding:2px 3px" onclick="move(${i},-1)">↑</button><button class="btn btn-ghost" style="padding:2px 3px" onclick="move(${i},1)">↓</button><button class="btn btn-ghost" style="padding:2px 3px" onclick="rem(${l.id})">✕</button></td></tr>`;
       if(isExp && isComp){ html+=`<tr><td colspan=11 style="padding:0">${renderCompInline(l.codigo)}</td></tr>`; }
@@ -13391,8 +13393,71 @@ body.mode-mobile .pm-modal{padding:0}
     var med = v.length%2 ? v[(v.length-1)/2] : (v[v.length/2-1]+v[v.length/2])/2;
     return {n: v.length, menor: v[0], maior: v[v.length-1], media: v.reduce(function(s,x){ return s+x; },0)/v.length, mediana: med};
   }
+  /* PATCH ORC-COT-AUTO (02/01/2027): duas opções automáticas sobre a MESMA pesquisa.
+     'menor'   = menor preço real com link (prova de exequibilidade);
+     'quartis' = tira o que está fora de Q1-1,5xIQR / Q3+1,5xIQR e usa a média (CV <= 25%) ou a mediana (CV > 25%); mínimo 3 preços.
+     Oferta com c.fora (unidade diferente ou página com outro preço) fica na lista, mas não entra na conta. */
+  function normUn(u){
+    var x = String(u||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f.]/g,'').replace(/²/g,'2').replace(/³/g,'3').trim();
+    if(/^(un|und|unid|unidade|pc|pca|peca)$/.test(x)) return 'un';
+    if(/^(sc|saco)$/.test(x)) return 'sc';
+    if(/^(l|litro|litros)$/.test(x)) return 'l';
+    if(/^(t|ton|tonelada)$/.test(x)) return 't';
+    if(/^(gl|galao)$/.test(x)) return 'gl';
+    return x;
+  }
+  function marcarUnidade(l, ofertas){
+    ofertas.forEach(function(o){ if(o.nao) return;
+      if(!o.unid) o.fora = 'unidade não informada';
+      else if(l.unid && normUn(o.unid)!==normUn(l.unid)) o.fora = 'preço por '+o.unid+', item em '+l.unid; });
+    return ofertas;
+  }
+  function naConta(lista){ return lista.filter(function(c){ return Number(c.preco)>0 && !c.fora; }); }
+  function analisar(lista){
+    var v = naConta(lista).map(function(c){ return {v: Number(c.preco), c: c, prot: false}; }).sort(function(a,b){ return a.v-b.v; });
+    if(!v.length) return null;
+    var r = {n: v.length, menor: v[0].v, menorC: v[0].c, alerta: false, quartis: null};
+    if(v.length>=3){
+      var outros = v.slice(1).reduce(function(s,x){ return s+x.v; },0)/(v.length-1);
+      r.alerta = r.menor < 0.75*outros; r.mediaOutros = outros;
+      var q = window.cotClassificar(v, 'QUARTIS');
+      var ok = v.filter(function(o){ return o.status==='VALIDO' || o.status==='VALIDO_PROT'; }).map(function(o){ return o.v; });
+      var m = ok.reduce(function(s,x){ return s+x; },0)/ok.length;
+      var dp = ok.length>1 ? Math.sqrt(ok.reduce(function(s,x){ return s+Math.pow(x-m,2); },0)/(ok.length-1)) : 0, cv = m>0 ? dp/m*100 : 0;
+      r.quartis = {valor: cv<=25 ? m : window.cotCalcQuartil(ok,0.5), usa: cv<=25 ? 'média' : 'mediana', cv: cv, q1: q.q1, q3: q.q3, validos: ok.length, fora: v.length-ok.length};
+    }
+    return r;
+  }
+  /* servidor privado do obscura: abre cada link e confere o preço na página. Sem endereço = não usa. */
+  async function conferirNaPagina(ofertas){
+    var url = String(window.TC_COTACAO_URL||''), L = ofertas.filter(function(o){ return !o.nao && !o.fora && /^https:/i.test(o.link); }).slice(0,10);
+    if(!url || !L.length) return '';
+    try{
+      var nv = window.__tcNuvem, at = nv && nv.fb && (nv.fb.a || nv.fb.auth), us = at && at.currentUser, tok = us ? await us.getIdToken() : '';
+      if(!tok) return 'Entre com o seu login para conferir os preços nas páginas.';
+      var r = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json', Authorization:'Bearer '+tok}, body: JSON.stringify({links: L.map(function(o){ return o.link; })})});
+      var j = await r.json(); if(!r.ok) return j.erro || 'O conferidor de páginas não respondeu.';
+      var n = 0;
+      L.forEach(function(o, i){ var x = (j.resultados||[])[i]; if(!x || !(x.preco>0)) return;
+        if(Math.abs(x.preco-o.preco) <= 0.01*o.preco){ o.conferido = true; n++; }
+        else o.fora = 'a página mostra '+rs(x.preco); });
+      return n+' de '+L.length+' preço(s) conferido(s) na página da loja.';
+    }catch(e){ return 'O conferidor de páginas está fora do ar; ficaram os preços da pesquisa.'; }
+  }
+  window.__cotAuto = {analisar: analisar, normUn: normUn, marcarUnidade: marcarUnidade};
+
   function gravarCotacoes(l, lista, criterio){
     l.cotacoes_mercado = lista.filter(function(c){ return Number(c.preco)>0; });
+    if(criterio==='quartis' || criterio==='menor'){
+      var a = analisar(l.cotacoes_mercado), q = a && a.quartis;
+      if(!a || (criterio==='quartis' && !q)) return false;   /* faltou oferta: o preço que já estava salvo fica */
+      var alvo = criterio==='menor' ? a.menor : q.valor;
+      var perto = criterio==='menor' ? a.menorC : naConta(l.cotacoes_mercado).sort(function(x,y){ return Math.abs(x.preco-alvo)-Math.abs(y.preco-alvo); })[0];
+      l.mercado = Math.round(alvo*100)/100;
+      l.mercado_loja = criterio==='menor' ? 'Menor de '+a.n+' ('+(perto.loja||'loja')+')'+(a.alerta?' ⚠ conferir':'') : 'Quartis: '+q.usa+' de '+q.validos+' preços';
+      l.mercado_link = perto.link||''; l.mercado_data = hoje(); l.mercado_criterio = criterio;
+      return true;
+    }
     var e = estat(l.cotacoes_mercado);
     if(!e){ delete l.mercado; delete l.mercado_loja; delete l.mercado_link; return false; }
     var val = criterio==='menor' ? e.menor : (criterio==='media' ? e.media : e.mediana);
@@ -13414,10 +13479,24 @@ body.mode-mobile .pm-modal{padding:0}
     if(!lista.length && l.mercado) lista.push({loja: l.mercado_loja||'', preco: Number(l.mercado)||0, link: l.mercado_link||'', data: l.mercado_data||''});
     var M = modal('modalMercadoIA', '💰 Pesquisa de mercado', esc(l.codigo)+' • preço do banco '+rs(l.custo)+' / '+esc(l.unid||''));
     var prompt = promptItem(l), termo = termoBusca(l), autoMsg = '', autoSug = '';
+    var critSel = l.mercado_criterio || 'menor';
+    function cartoesAuto(){
+      var a = analisar(lista), q = a && a.quartis, fora = lista.filter(function(c){ return c.fora; });
+      if(!lista.length) return '';
+      return '<div class="pm-sec" style="border:2px solid #0ea5e9"><h4>⚡ Cotação automática: escolha uma das duas</h4><div class="pm-res">'
+        + '<div style="flex:1;min-width:200px"><span>Menor preço (exequibilidade)</span><b style="font-size:16px">'+(a ? rs(a.menor) : '—')+'</b>'
+        +   (a ? esc(a.menorC.loja||'')+(/^https?:/i.test(a.menorC.link||'') ? ' <a href="'+esc(a.menorC.link)+'" target="_blank" rel="noopener">🔗 abrir a oferta</a>' : '')+(a.alerta ? '<div class="pm-av">Abaixo de 75% da média das outras ('+rs(a.mediaOutros)+'): confira se é o mesmo produto.</div>' : '')
+            + '<div style="border:0;padding:4px 0"><button type="button" class="btn btn-primary" data-usar="menor">✅ Usar o menor preço</button></div>' : 'Nenhuma oferta na unidade do item.')+'</div>'
+        + '<div style="flex:1;min-width:200px"><span>Quartis</span><b style="font-size:16px">'+(q ? rs(q.valor) : '—')+'</b>'
+        +   (q ? q.usa+' de '+q.validos+' preços (CV '+q.cv.toLocaleString('pt-BR',{maximumFractionDigits:1})+'%)'+(q.fora ? ', '+q.fora+' fora da faixa' : '')+'<br>Q1 '+rs(q.q1)+' • Q3 '+rs(q.q3)
+            + '<div style="border:0;padding:4px 0"><button type="button" class="btn btn-primary" data-usar="quartis">✅ Usar os quartis</button></div>' : 'Precisa de pelo menos 3 preços; há '+(a ? a.n : 0)+'.')+'</div></div>'
+        + (fora.length ? '<div class="pm-dica"><b>Fora da conta:</b> '+fora.map(function(c){ return esc(c.loja||'oferta')+' '+rs(c.preco)+' ('+esc(c.fora)+')'; }).join('; ')+'. Se corrigir o preço na tabela, a oferta volta.</div>' : '')+'</div>';
+    }
     function desenhar(){
       var e = estat(lista);
       M.body.innerHTML =
         '<div class="pm-sec" style="background:#fff"><b>'+esc(l.codigo)+'</b> • '+esc(l.descr)+' <span style="color:#64748b">('+esc(l.unid||'')+')</span></div>'
+        + cartoesAuto()
         + '<div class="pm-sec"><h4>1. Pesquisar</h4><div class="pm-row" style="margin-bottom:6px"><button type="button" class="btn btn-primary" id="pmAuto" style="font-size:12px;padding:8px 14px">🤖 Buscar preços automaticamente</button>'
         +   '<span class="pm-dica" id="pmAutoMsg" style="margin:0">'+(autoMsg || 'O Gemini pesquisa no Google; só entram ofertas de lojas que apareceram na pesquisa, com link.')+'</span></div>'+caixaSugestoes(autoSug)
         +   '<div class="pm-dica" style="margin:6px 0 4px">Ou pesquise você mesmo em:</div><div class="pm-ias">'+FONTES.map(function(f){ return '<button type="button" class="pm-ia" data-f="'+f.id+'">'+f.nome+'</button>'; }).join('')+'</div>'
@@ -13429,19 +13508,22 @@ body.mode-mobile .pm-modal{padding:0}
         +   lista.map(function(c, i){ return '<tr><td><input type="text" data-i="'+i+'" data-k="loja" value="'+esc(c.loja)+'"></td><td><input type="text" data-i="'+i+'" data-k="produto" value="'+esc(c.produto||'')+'"></td><td><input type="number" step="0.01" data-i="'+i+'" data-k="preco" value="'+(c.preco||'')+'"></td><td><input type="url" data-i="'+i+'" data-k="link" value="'+esc(c.link)+'"></td><td><button type="button" class="btn btn-ghost" data-del="'+i+'" title="Remover">✕</button></td></tr>'; }).join('')
         +   '</tbody></table><div class="pm-row" style="margin-top:6px"><button type="button" class="btn btn-ghost" style="border:1px solid #cbd5e1" id="pmAdd">+ Cotação</button></div></div>'
         + '<div class="pm-sec"><h4>4. Resultado</h4>'+(e ? '<div class="pm-res"><div>Cotações<b>'+e.n+'</b></div><div>Menor<b>'+rs(e.menor)+'</b></div><div>Mediana<b>'+rs(e.mediana)+'</b></div><div>Média<b>'+rs(e.media)+'</b></div><div>Maior<b>'+rs(e.maior)+'</b></div><div>Banco<b>'+rs(l.custo)+'</b></div></div>' : '<span class="pm-dica">Nenhuma cotação ainda.</span>')
-        +   '<div class="pm-row" style="margin-top:6px">Valor de mercado do item: <select id="pmCrit"><option value="mediana">Mediana</option><option value="menor">Menor preço</option><option value="media">Média</option></select></div></div>';
-      $('pmCrit').value = l.mercado_criterio || 'mediana';
+        +   '<div class="pm-row" style="margin-top:6px">Valor de mercado do item: <select id="pmCrit"><option value="menor">Menor preço (exequibilidade)</option><option value="quartis">Quartis</option><option value="mediana">Mediana</option><option value="media">Média</option></select></div></div>';
+      $('pmCrit').value = critSel;
+      $('pmCrit').onchange = function(){ critSel = this.value; };
+      M.body.querySelectorAll('[data-usar]').forEach(function(b){ b.onclick = function(){ critSel = b.dataset.usar; $('pmCrit').value = critSel; $('pmSalvar').click(); }; });
       M.body.querySelectorAll('[data-f]').forEach(function(b){ b.onclick = function(){ abrirFonte(b.dataset.f, prompt, termo, $('pmAviso')); }; });
-      M.body.querySelectorAll('input[data-i]').forEach(function(inp){ inp.oninput = function(){ var c = lista[+inp.dataset.i]; c[inp.dataset.k] = inp.dataset.k==='preco' ? (parseFloat(inp.value)||0) : inp.value; }; inp.onchange = function(){ if(inp.dataset.k==='preco') desenhar(); }; });
+      M.body.querySelectorAll('input[data-i]').forEach(function(inp){ inp.oninput = function(){ var c = lista[+inp.dataset.i]; if(inp.dataset.k==='preco') delete c.fora; c[inp.dataset.k] = inp.dataset.k==='preco' ? (parseFloat(inp.value)||0) : inp.value; }; inp.onchange = function(){ if(inp.dataset.k==='preco') desenhar(); }; });
       M.body.querySelectorAll('[data-del]').forEach(function(b){ b.onclick = function(){ lista.splice(+b.dataset.del,1); desenhar(); }; });
       $('pmAuto').onclick = async function(){
         var b = this; b.disabled = true; b.textContent = '⏳ Pesquisando…'; $('pmAutoMsg').textContent = 'O Gemini está pesquisando no Google…';
         try{
           var r = await perguntarIA(prompt, true), lidas = lerOfertas(r.texto, false), c = confirmarFontes(lidas.ofertas, r.fontes), n = 0;
+          marcarUnidade(l, c.ofertas); var conf = await conferirNaPagina(c.ofertas);
           c.ofertas.filter(function(o){ return !o.nao; }).forEach(function(o){ if(!lista.some(function(x){ return x.link===o.link && x.preco===o.preco; })){ lista.push(o); n++; } });
           autoSug = r.sugestoes;
           autoMsg = (n ? '<span class="pm-ok">'+n+' oferta(s) encontrada(s) com loja e link.</span>' : '<span class="pm-av">Nenhuma oferta igual ao item foi encontrada.</span>')
-            + (c.fora ? ' <span class="pm-av">'+c.fora+' descartada(s): loja não apareceu na pesquisa.</span>' : '') + (lidas.semLink ? ' <span class="pm-av">'+lidas.semLink+' sem link descartada(s).</span>' : '');
+            + (c.fora ? ' <span class="pm-av">'+c.fora+' descartada(s): loja não apareceu na pesquisa.</span>' : '') + (lidas.semLink ? ' <span class="pm-av">'+lidas.semLink+' sem link descartada(s).</span>' : '') + (conf ? ' '+esc(conf) : '');
         }catch(e){ autoMsg = '<span class="pm-av">'+esc(erroIA(e))+'</span>'; }
         desenhar();
       };
@@ -13462,19 +13544,23 @@ body.mode-mobile .pm-modal{padding:0}
     $('pmSalvar').onclick = function(){
       var ruins = lista.filter(function(c){ return Number(c.preco)>0 && c.origem!=='proposta' && !/^https?:\/\//i.test(String(c.link||'').trim()); });
       if(ruins.length && !confirm(ruins.length+' cotação(ões) sem link da fonte. Salvar mesmo assim?')) return;
-      if(!gravarCotacoes(l, lista, $('pmCrit').value)){ alert('Informe pelo menos uma cotação com preço.'); return; }
+      if(!gravarCotacoes(l, lista, $('pmCrit').value)){ alert($('pmCrit').value==='quartis' ? 'Os quartis precisam de pelo menos 3 preços na unidade do item.' : 'Informe pelo menos uma cotação com preço na unidade do item.'); return; }
       saveOrc(); renderOrc(); M.m.style.display='none';
     };
+    if(!lista.length) $('pmAuto').click();   /* um clique: já pesquisa, sem digitar */
   };
 
   // ------------------------------------------------------------------
   // (2) Cotação de mercado de TODOS os itens: um pedido para a IA com a lista, uma resposta colada
   // ------------------------------------------------------------------
   var LOTE = 20;
-  window.abrirCotacaoTodos = function(){
+  window.cotarTodosAuto = function(criterio){ window.abrirCotacaoTodos(criterio); };
+  window.abrirCotacaoTodos = function(critAuto){
+    critAuto = (critAuto==='menor' || critAuto==='quartis') ? critAuto : '';
+    var critT = critAuto || 'mediana';
     var its = itens();
     if(!its.length){ alert('O orçamento está vazio.'); return; }
-    var sel = {}; its.forEach(function(l){ sel[l.id] = !l.mercado; });
+    var sel = {}; its.forEach(function(l){ sel[l.id] = critAuto ? true : !l.mercado; });
     if(!its.some(function(l){ return sel[l.id]; })) its.forEach(function(l){ sel[l.id] = true; });
     var lote = 0, autoMsgT = '', autoSugT = '';
     // V1-02-48: "todas as IAs" — abre uma IA de cada vez com o mesmo pedido; cada resposta colada soma às cotações
@@ -13484,11 +13570,11 @@ body.mode-mobile .pm-modal{padding:0}
     var M = modal('modalCotacaoTodos', '🛒 Cotação de mercado de todos os itens', 'O Gemini pesquisa no Google e preenche os preços dos itens marcados, com loja e link');
     function marcados(){ return its.filter(function(l){ return sel[l.id]; }); }
     function lotes(){ var m = marcados(), r = []; for(var i=0;i<m.length;i+=LOTE) r.push(m.slice(i,i+LOTE)); return r; }
-    function promptLote(L){
+    function promptLote(L, nOf){
       return 'Pesquise AGORA na internet preços atuais, no Brasil (de preferência em '+regiao()+'), dos itens de orçamento de obra numerados abaixo.\n'
         + 'Regras:\n1) Só ofertas reais encontradas na pesquisa, em lojas ou fornecedores, com link direto da página da oferta.\n'
         + '2) Só produto ou serviço com a MESMA especificação do item (material, dimensão, classe, resistência). Se não houver igual, escreva "não encontrado" na linha do item.\n'
-        + '3) Não invente preços, lojas nem links; não use produto parecido.\n4) Preço na unidade indicada de cada item.\n5) Até 3 ofertas por item.\n'
+        + '3) Não invente preços, lojas nem links; não use produto parecido.\n4) Preço na unidade indicada de cada item.\n5) Até '+(nOf||3)+' ofertas por item.\n'
         + 'Responda SOMENTE em tabela, uma oferta por linha, mantendo o número do item:\nNº | Loja | Produto anunciado | Preço R$ | Unidade | Link\n\nItens:\n'
         + L.map(function(l, k){ return (k+1)+') '+String(l.descr||'').trim()+' — unidade: '+(l.unid||'UN'); }).join('\n');
     }
@@ -13500,7 +13586,7 @@ body.mode-mobile .pm-modal{padding:0}
         + '<div style="max-height:240px;overflow:auto"><table class="pm-tab"><thead><tr><th></th><th>Código</th><th>Descrição</th><th>Un</th><th>Banco</th><th>Mercado</th><th>Cotações</th></tr></thead><tbody>'
         + its.map(function(l){ return '<tr><td><input type="checkbox" data-id="'+l.id+'" '+(sel[l.id]?'checked':'')+'></td><td style="font-family:monospace;font-size:9px">'+esc(l.codigo)+'</td><td>'+esc(String(l.descr).slice(0,90))+'</td><td>'+esc(l.unid||'')+'</td><td class="n">'+rs(l.custo)+'</td><td class="n">'+(l.mercado?rs(l.mercado):'—')+'</td><td class="n">'+((l.cotacoes_mercado||[]).length||'—')+'</td></tr>'; }).join('')
         + '</tbody></table></div></div>'
-        + '<div class="pm-sec" style="border:2px solid #f59e0b"><h4>2. Cotação automática</h4><div class="pm-row"><button type="button" class="btn btn-primary" id="ctAuto" style="font-size:12px;padding:8px 14px">🤖 Cotar automaticamente os '+nM+' itens marcados</button>'
+        + '<div class="pm-sec" style="border:2px solid #f59e0b"><h4>2. Cotação automática</h4><div class="pm-row"><button type="button" class="btn btn-primary" data-auto="menor" style="font-size:12px;padding:8px 14px">⚡ Menor preço (exequibilidade)</button><button type="button" class="btn btn-primary" data-auto="quartis" style="font-size:12px;padding:8px 14px">⚡ Quartis</button><button type="button" class="btn btn-ghost" id="ctAuto" style="border:1px solid #cbd5e1">🤖 Cotar os '+nM+' itens pelo critério do quadro 3</button>'
         +   '<span class="pm-dica" id="ctAutoMsg" style="margin:0">'+(autoMsgT || 'O Gemini pesquisa no Google item por item e preenche os preços. Só entram ofertas de lojas que apareceram na pesquisa, com link e mesma especificação.')+'</span></div>'+caixaSugestoes(autoSugT)+'</div>'
         + '<div class="pm-sec"><h4>Ou pesquise você mesmo nas IAs'+(LS.length>1 ? ' (lote <select id="ctLote">'+LS.map(function(x,k){ return '<option value="'+k+'">'+(k+1)+' de '+LS.length+'</option>'; }).join('')+'</select>, até '+LOTE+' itens por vez)' : '')+'</h4>'
         + '<div class="pm-row" style="margin-bottom:6px"><button type="button" class="btn btn-primary" id="ctTodasIA" style="font-size:12px;padding:8px 14px">'
@@ -13510,36 +13596,47 @@ body.mode-mobile .pm-modal{padding:0}
         + '<div class="pm-ias">'+FILA.map(function(f){ return '<button type="button" class="pm-ia" data-f="'+f.id+'">'+f.nome+'</button>'; }).join('')+'<button type="button" class="pm-ia" data-copiar="1">📋 Só copiar o pedido</button></div>'
         + '<div class="pm-dica" id="ctAviso">Use uma IA com pesquisa na internet. O pedido exige loja, preço e link de cada oferta, só de itens com a mesma especificação.</div></div>'
         + '<div class="pm-sec"><h4>3. Cole a resposta da IA</h4><textarea class="pm-txt" id="ctCola" style="min-height:110px" placeholder="Nº | Loja | Produto | Preço R$ | Unidade | Link"></textarea>'
-        + '<div class="pm-row" style="margin-top:6px">Valor de mercado de cada item: <select id="ctCrit"><option value="mediana">Mediana</option><option value="menor">Menor preço</option><option value="media">Média</option></select>'
+        + '<div class="pm-row" style="margin-top:6px">Valor de mercado de cada item: <select id="ctCrit"><option value="menor">Menor preço (exequibilidade)</option><option value="quartis">Quartis</option><option value="mediana">Mediana</option><option value="media">Média</option></select>'
         + '<label><input type="checkbox" id="ctSomar" checked> somar às cotações que o item já tem</label>'
         + '<button type="button" class="btn btn-primary" id="ctLer">📋 Preencher preços</button></div><div class="pm-dica" id="ctLido"></div></div>';
       if($('ctLote')){ $('ctLote').value = String(lote); $('ctLote').onchange = function(){ lote = +this.value; zerarFila(); desenhar(); }; }
       M.body.querySelectorAll('input[data-id]').forEach(function(c){ c.onchange = function(){ sel[c.dataset.id] = c.checked; desenhar(); }; });
       M.body.querySelectorAll('[data-s]').forEach(function(b){ b.onclick = function(){ its.forEach(function(l){ sel[l.id] = b.dataset.s==='todos' ? true : (b.dataset.s==='sem' ? !l.mercado : false); }); desenhar(); }; });
       var L = LS[lote] || [];
+      $('ctCrit').value = critT; $('ctCrit').onchange = function(){ critT = this.value; };
+      M.body.querySelectorAll('[data-auto]').forEach(function(b){ b.onclick = function(){ critT = b.dataset.auto; $('ctCrit').value = critT; $('ctAuto').click(); }; });
       M.body.querySelectorAll('[data-f]').forEach(function(b){ b.onclick = function(){ if(!L.length){ alert('Marque pelo menos um item.'); return; } aberta = b.dataset.f; abrirFonte(b.dataset.f, promptLote(L), '', $('ctAviso')); }; });
       $('ctAuto').onclick = async function(){
-        var LL = lotes(); if(!LL.length){ alert('Marque pelo menos um item.'); return; }
-        var b = this; b.disabled = true; var ok = 0, sem = 0, fora = 0, erro = '', sug = '';
+        var marc = marcados(), LL = [], crit = critT, somar = $('ctSomar').checked, nJa = 0, nPouco = 0, conf = '';
+        if(!marc.length){ alert('Marque pelo menos um item.'); return; }
+        if(crit==='menor' || crit==='quartis') marc = marc.filter(function(l){   /* já pesquisado hoje: só troca o critério, sem gastar pesquisa */
+          var cs = l.cotacoes_mercado||[]; if(!cs.some(function(c){ return c.ia && c.data===hoje(); }) || (crit==='quartis' && naConta(cs).length<3)) return true;
+          if(gravarCotacoes(l, cs, crit)) nJa++; return false; });
+        for(var z=0;z<marc.length;z+=8) LL.push(marc.slice(z,z+8));
+        M.body.querySelectorAll('[data-auto]').forEach(function(x){ x.disabled = true; });
+        var b = this; b.disabled = true; var ok = nJa, sem = 0, fora = 0, erro = '', sug = '';
         for(var k=0;k<LL.length;k++){
           b.textContent = '⏳ Pesquisando lote '+(k+1)+' de '+LL.length+'…';
           try{
-            var r = await perguntarIA(promptLote(LL[k]), true), lidas = lerOfertas(r.texto, true), c = confirmarFontes(lidas.ofertas, r.fontes), por = {};
+            var r = await perguntarIA(promptLote(LL[k], 5), true), lidas = lerOfertas(r.texto, true), c = confirmarFontes(lidas.ofertas, r.fontes), por = {};
             fora += c.fora + lidas.semLink; if(r.sugestoes) sug = r.sugestoes;
             c.ofertas.forEach(function(o){ if(!o.nao && o.n>=1 && o.n<=LL[k].length) (por[o.n] = por[o.n] || []).push(o); });
+            for(var i=0;i<LL[k].length;i++){ var nv = por[i+1] || []; marcarUnidade(LL[k][i], nv); if(nv.length) conf = await conferirNaPagina(nv); }
             LL[k].forEach(function(l, i){
               var novas = por[i+1] || []; if(!novas.length){ sem++; return; }
-              var base = $('ctSomar').checked ? (l.cotacoes_mercado||[]).slice() : [];
+              var base = somar ? (l.cotacoes_mercado||[]).slice() : [];
+              if(somar && !base.length && l.mercado) base.push({loja: l.mercado_loja||'preço já lançado', preco: Number(l.mercado)||0, link: l.mercado_link||'', data: l.mercado_data||''});
               novas.forEach(function(o){ delete o.n; if(!base.some(function(x){ return x.link===o.link && x.preco===o.preco; })) base.push(o); });
-              if(gravarCotacoes(l, base, $('ctCrit').value)) ok++;
+              if(gravarCotacoes(l, base, crit)) ok++; else nPouco++;
             });
           }catch(e){ erro = erroIA(e); break; }
         }
         saveOrc(); renderOrc();
         autoSugT = sug;
-        autoMsgT = (ok ? '<span class="pm-ok">'+ok+' item(ns) com preço de mercado preenchido.</span>' : '')
+        autoMsgT = '<b>'+({menor:'Menor preço', quartis:'Quartis', mediana:'Mediana', media:'Média'}[crit])+':</b> '+(nPouco ? '<span class="pm-av">'+nPouco+' item(ns) sem novo preço: '+(crit==='quartis'?'menos de 3 ofertas':'nenhuma oferta')+' na unidade do item (o que foi achado ficou guardado; preço anterior mantido).</span> ' : '')+(ok ? '<span class="pm-ok">'+ok+' item(ns) com preço de mercado preenchido.</span>' : '')
           + (sem ? ' <span class="pm-av">'+sem+' item(ns) sem oferta igual encontrada.</span>' : '')
           + (fora ? ' <span class="pm-av">'+fora+' oferta(s) descartada(s) por falta de fonte confirmada.</span>' : '')
+          + (conf && /login|fora do ar|respondeu|Limite|liberado/i.test(conf) ? ' <span class="pm-av">'+esc(conf)+'</span>' : '')
           + (erro ? ' <span class="pm-av">'+esc(erro)+'</span>' : '');
         desenhar();
       };
@@ -13574,6 +13671,7 @@ body.mode-mobile .pm-modal{padding:0}
     }
     desenhar();
     M.foot.innerHTML = '<button class="btn btn-ghost" style="border:1px solid #cbd5e1" id="ctProp">📧 Pedir proposta a fornecedores</button><button class="btn btn-dark" id="ctFechar">Fechar</button>';
+    if(critAuto) $('ctAuto').click();   /* botões ⚡ da barra: já começam sozinhos */
     $('ctFechar').onclick = function(){ M.m.style.display='none'; };
     $('ctProp').onclick = function(){ var m = marcados(); M.m.style.display='none'; window.abrirPedidoProposta(m.length ? m : its); };
   };

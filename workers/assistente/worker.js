@@ -59,6 +59,7 @@ export default {
     /* o Firestore confere a assinatura do token: token falso = 401 */
     const r0 = await fetch(`https://firestore.googleapis.com/v1/projects/${PROJETO}/databases/(default)/documents/usuarios/${pl.user_id}`, { headers: { Authorization: 'Bearer ' + tok } });
     if (r0.status === 401 || r0.status === 403) return resp(req, 401, { erro: 'Login não confirmado. Atualize a página.' });
+    if (!r0.ok && r0.status !== 404) return resp(req, 503, { erro: 'Não consegui confirmar o login agora. Tente de novo.' });
     const f = r0.ok ? ((await r0.json()).fields || {}) : {};
     const bool = k => !!(f[k] && f[k].booleanValue === true);
     const ehAdm = ADMINS.includes(String(pl.email || '').toLowerCase()) || bool('admin');

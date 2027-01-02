@@ -32,7 +32,7 @@ const PROGRAMAS = [
 const PARTE = 900 * 1024;               // limite do Firestore: 1 MiB por documento
 const FORA_DO_SITE = new Set(['.git', '.github', 'scripts', 'node_modules', 'firestore.rules', 'README.md', '_site', '_privados',
   /* PROT-03 (21/12/2026): material interno e projetos de clientes que nenhum programa abre */
-  '.claude', 'CLAUDE.md', 'engenharia', 'workers', 'firestore-COM-compartilhamento-intertravado.rules',
+  '.claude', 'CLAUDE.md', 'engenharia', 'workers', 'servidor-cotacao', 'firestore-COM-compartilhamento-intertravado.rules',
   'Estrada_do_Mirante_pavimento_projeto.json', 'Terra_Firme_pavimento_TODAS_AS_RUAS.json',
   /* BANCOS-02 (23/12/2026): arquivos da SINAPI/SCO enviados pelo dono para a rotina ler (não vão ao site) */
   'bancos-entrada']);

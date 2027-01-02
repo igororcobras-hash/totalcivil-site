@@ -265,6 +265,8 @@
     /* 4 — Cotações e análises */
     add('cotar', grupo('Cotação de mercado', [
       tile('carrinho', 'Cotar todos os itens', $('btnCotacaoTodos'), 'Cotação de mercado de todos os itens com as IAs', 'dest'),
+      tile('carrinho', 'Menor preço automático', $('btnCotMenor'), 'Pesquisa sozinho e usa o menor preço real, com link (exequibilidade)', 'dest'),
+      tile('carrinho', 'Quartis automático', $('btnCotQuartis'), 'Pesquisa sozinho e calcula pelos quartis (mínimo de 3 preços)', 'dest'),
       tile('quartis', 'Cotação por quartis', porOnclick('abrirModalCotacaoGeral()')),
       tile('email', 'Pedido de proposta', $('btnPedidoProposta'))
     ]));
