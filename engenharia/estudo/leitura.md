@@ -9,9 +9,9 @@ Leitura dia sim, dia não, de material gratuito e legal. Notas em `leituras/AGEN
 | eng-sanitarista | SAMAE Caxias do Sul, NI-100-01 (2023) | documento inteiro | escolher um livro ou apostila de rede coletora | 01/01/2027 |
 | eng-solos-flexivel | DNIT IPR-719, Manual de Pavimentação | cap. 2, origem dos solos (p. 17 a 22) | "Descrição dos Solos" (p. 22) | 01/01/2027 |
 | eng-intertravado | ICPI Tech Spec 2 (2020) | documento inteiro | ICPI Tech Spec 9 (especificação) | 01/01/2027 |
-| eng-orcamento | ENAP, Orçamentação de Obras Rodoviárias, Módulo 3 (2022) | módulo 3 (parte em texto) | Módulo 5, BDI | 01/01/2027 |
+| eng-orcamento | GAO, Cost Estimating and Assessment Guide (GAO-20-195G, 2020) | p. 112 (caps. 1 a 9 e começo do 10) | p. 113, resto do cap. 10 | 02/01/2027 |
 | eng-geo-topografia | Zimmermann, Topografia I (UFSC, 2023) | seções 1.1 a 1.4 | 1.5 Topografia e geodésia (p. 24) | 01/01/2027 |
-| software-ia | Manning, Raghavan e Schütze, Introduction to Information Retrieval | seção sobre BM25 | capítulo 8, avaliação de busca | 01/01/2027 |
+| software-ia | Manning, Raghavan e Schütze, Introduction to Information Retrieval | BM25 e capítulo 8 inteiro | capítulo 6, pesos de palavras | 02/01/2027 |
 | marketing | Google, SEO Starter Guide | guia inteiro | documentação do Search Console | 01/01/2027 |
 
 ## Livros pagos sugeridos ao Igor (opcional)

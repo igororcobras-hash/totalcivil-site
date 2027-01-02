@@ -12,6 +12,8 @@ Lidos em 25/11/2026 (capítulos de cálculo): IPR-719, IPR-715, IPR-724, TCU 201
 - Curso ENAP/IPR hidrologia e drenagem: https://repositorio.enap.gov.br/handle/1/7814
 - FUNASA Manual de Saneamento 5ª ed.: https://lacen.saude.pr.gov.br/sites/lacen/arquivos_restritos/files/documento/2025-09/manual_de_saneamento_funasa_5_edicao_2019.pdf
 - IBGE-PPP: https://biblioteca.ibge.gov.br/visualizacao/livros/liv101677.pdf
+- GAO-20-195G, guia de estimativa de custos (em inglês, domínio público): https://www.gao.gov/products/gao-20-195g
+- Manning e outros, Introduction to Information Retrieval (gratuito pelos autores): https://nlp.stanford.edu/IR-book/
 
 ## Faltam (exemplar do dono)
 NBR 6118, 6122, 9649, 12208, 14486, 13133, 8890, 9781, 15953; IP-06/2004 em PDF; IPR-720 e IPR-723; equação IDF da cidade do projeto; boletins EMOP/SCO.
