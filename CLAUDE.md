@@ -3,6 +3,7 @@
 Responda sempre em português do Brasil. O dono do projeto é engenheiro civil, não programador: explique o que mudou e o que ele precisa fazer, com links e nomes de arquivo exatos.
 
 ## Como o usuário trabalha
+- **O GitHub dele é em PORTUGUÊS (pedido repetido muitas vezes):** nos passos, escrever botões e menus em português (Configurações, Páginas, Fonte, Ações do GitHub, Executar fluxo de trabalho), nunca em inglês. Vale também para Firebase e outros painéis.
 - Uma mensagem nova COMPLEMENTA a anterior. Nunca descarte um pedido anterior porque chegou outro: termine os dois.
 - Antes de afirmar que consegue publicar (push), TESTE o push. Já houve sessões em que o push falhou com erro 403 (login do Claude no GitHub recusado). Se falhar, não insista: entregue o arquivo pronto e o passo a passo para o usuário subir pelo site do GitHub (Add file → Upload files, no caminho certo, com o nome exato do arquivo).
 - Sempre envie os arquivos alterados ao usuário (SendUserFile) e diga em quais caminhos do repositório cada um vai.
